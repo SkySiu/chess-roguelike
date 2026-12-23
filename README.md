@@ -5,8 +5,9 @@ A 3D roguelike chess game set in the Three Kingdoms.
 Play: https://skysiu.github.io/chess-roguelike/
 
 Lead a lord and a small legion through nine battles, from the Yellow Turbans to Red Cliffs. Every soldier moves
-like a chess piece and has one skill that breaks the rules of chess. Checkmate the commander to win, then recruit,
-build up the camp and pick a road. Battlefields are generated new each time and grow as the campaign goes on.
+like a chess piece and has one skill that breaks the rules of chess. No skill picks its own target or depends on
+luck: hold a target to see exactly what will happen. Charge skills keep your turn going when they capture somebody.
+Checkmate the commander to win, then recruit, build up the camp and pick a road. Battlefields are generated new each time and grow as the campaign goes on.
 At Red Cliffs the board is a fleet of warships: stand on an arrow square to steer, and ram, burn or sink the enemy.
 
 On a phone, open the link in the browser and tap the corner arrows for full screen,
