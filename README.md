@@ -10,6 +10,11 @@ luck: hold a target to see exactly what will happen. Charge skills keep your tur
 Checkmate the commander to win, then recruit, build up the camp and pick a road. Battlefields are generated new each time and grow as the campaign goes on.
 At Red Cliffs the board is a fleet of warships: stand on an arrow square to steer, and ram, burn or sink the enemy.
 
+There are 68 soldiers and heroes besides the four lords, from camp cooks, couriers and sappers to Guan Yu, Lu Bu, Zuo Ci
+and the Two Qiaos, and every one of them has a skill of its own. HEROES in the menu shows them all, each with a small live demo.
+Everybody belongs to the campaigns they lived through, so each act brings different recruits. Jiang Wei, Deng Ai, Meng Huo
+and Lady Zhurong are in the sandbox already and wait for campaigns still to come.
+
 TUTORIAL teaches all of it on small boards, by playing: a hand shows where to tap, and nothing has to be read.
 SANDBOX is a board and the whole box of pieces. Put any fighter, ship or ground anywhere, for both sides. Then play both
 by hand or give one to the computer, and step back and forth. A position can be copied as text and loaded again.
