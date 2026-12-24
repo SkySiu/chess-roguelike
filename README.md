@@ -6,8 +6,9 @@ Play: https://skysiu.github.io/chess-roguelike/
 
 Lead a lord and a small legion through twelve battles. Every soldier moves like a chess piece and has one skill that
 breaks the rules of chess. No skill picks its own target or depends on luck: hold a target to see exactly what will happen.
-Charge skills keep your turn going when they capture somebody. Checkmate the commander to win, then recruit, build up the
-camp and pick a road. Battlefields are generated new each time and grow as the campaign goes on.
+Charge skills keep your turn going when they capture somebody. While the enemy moves, or a free skill plays out, you can
+premove as on a chess site: tap one of yours, then a square, and the move is made the moment your turn comes if it is
+still allowed; if not, it is called off. Checkmate the commander to win, then recruit, build up the camp and pick a road. Battlefields are generated new each time and grow as the campaign goes on.
 
 The war begins with the Yellow Turbans and Hulao Gate. Then the road forks, twice, and you choose where to march:
 
