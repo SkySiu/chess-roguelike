@@ -266,6 +266,9 @@ h1 span{font-size:min(17vw,86px)}h1 strong{font-size:min(16.4vw,84px)}#tFull{pos
 @media (max-height:700px),(max-height:830px) and (max-aspect-ratio:1/1){.ways .route{flex-direction:row;align-items:stretch;gap:8px}.way{flex:1 1 0;min-width:0;display:grid;grid-template-columns:44px 1fr;align-content:start;align-items:center;text-align:left;gap:3px 7px;padding:6px 7px 7px}.rt.way .im{width:44px;height:44px}.way .g{display:contents}.way p{grid-column:1/-1}.way h3{font-size:17px;line-height:1.1}.way h3 .hz,.way h3 small{display:block;font-size:12.5px;line-height:1.2}.way h3 .hz{display:none}.way p{font-size:13px;line-height:1.2;margin-top:2px}.way .fc{display:none}.ways .sub{margin:0 0 6px;font-size:13.5px}.ways .chinamap{margin-bottom:7px}}
 @media (min-height:715px) and (max-height:830px) and (max-aspect-ratio:1/1){.way .fc{display:flex;flex-wrap:nowrap;grid-column:1/-1;gap:3px;margin-top:5px;min-width:0}.way .fc span{flex:0 1 23px;min-width:0;width:23px;height:auto;aspect-ratio:1;border-width:2px;border-radius:7px}}
 @media (max-height:450px){.ways .sub{margin:0 0 4px}.ways .chinamap{margin-bottom:5px}}
+/* the acts */
+.acts .route{gap:8px}.actb{padding:5px 10px 6px;transition:transform .08s,background .12s}.actb.on{background:#ffe9a8}.actb.on .im{box-shadow:0 0 0 3px var(--sun)}.rt.actb .im{overflow:hidden;width:52px;height:52px}.rt.actb .im canvas{width:100%;height:100%}.actb h3{font-size:19px;line-height:1.1}.actb h3 small{font-size:13px;color:#7a6f96}.actb p{margin:2px 0 1px}.actb p b{font-weight:600;color:#3a2f5e}.actb.shut{background:#ddd6ee}.actb.shut h3,.actb.shut p{color:#6a6088}.actb.shut .im canvas{width:70%;height:70%}.actb .won{display:inline-block;padding:0 6px;border:3px solid #111;border-radius:8px;background:#5fae76;color:#fff;font-size:12px;line-height:1.3;vertical-align:2px}.acts .sub{margin:2px 0 8px}.acts .chinamap{margin-bottom:8px}
+@media (max-height:700px),(max-height:830px) and (max-aspect-ratio:1/1){.rt.actb .im{width:42px;height:42px}.actb h3{font-size:16.5px}.actb p{font-size:12.5px;line-height:1.18}.acts .route{gap:6px}}
 </style>
 </head>
 <body>
@@ -494,8 +497,8 @@ const RULES = (() => {
 
   /* ---------- camp works: pick one after each battle ---------- */
   const WORKS = {
-    drill: {n: 'Drill Yard', h: '校場', d: '+1 unit on the board at the start.', max: 3},
-    barracks: {n: 'Barracks', h: '營房', d: 'Your legion can hold 2 more units.', max: 3},
+    drill: {n: 'Drill Yard', h: '校場', d: '+1 unit on the board at the start.', max: 1},
+    barracks: {n: 'Barracks', h: '營房', d: 'Your legion can hold 1 more unit.', max: 2},
     office: {n: 'Recruit Office', h: '征兵處', d: 'Better soldiers come to enlist.', max: 3},
     tent: {n: "Lord's Tent", h: '主帳', d: "Your lord's skill cools down 1 turn faster.", max: 2},
     sentry: {n: 'Sentry Post', h: '哨站', d: 'Deploy one row further forward.', max: 2},
@@ -602,6 +605,13 @@ const RULES = (() => {
     if (side === 0) for (const k of due(S)) { if (k.k === 'drill') continue; const v = at(S, k.x, k.y); if (v && v.s === 0) { if (!m.has(v.i)) m.set(v.i, []); m.get(v.i).push(k.by); } }
     return m;
   }
+  /* everybody of side whom the other side could take in its next half, by a move or with one of its skills, and who would do it.
+     Each skill is tried on a copy, so this is exactly what can happen */
+  function menaces(S, side) {
+    const m = threats(S, side), opp = 1 - side; if (!armed(S, opp)) return m;
+    for (const B of skillActs(S, opp, {lite: 1}, forced(S, opp))) { const C = clone(S); act(C, B); for (const u of S.us) { if (u.s !== side || C.away.some(a => a.u.i === u.i && !a.flag)) continue; const v = byId(C, u.i); if (v && v.s === side) continue; if (!m.has(u.i)) m.set(u.i, []); if (!m.get(u.i).includes(B.u)) m.get(u.i).push(B.u); } }
+    return m;
+  }
   function inCheck(S, side) {
     const L = lordOf(S, side); if (!L) return null;
     const g = gridOf(S);
@@ -617,12 +627,16 @@ const RULES = (() => {
   /* S.hand is set in the sandbox while the enemy is played by hand as well. Then he gets the full rules too: skills that
      cool down, charges that go on, castling, a war drum of his own (S.mor1) and his own list of the fallen (S.lost1) */
   const full = (S, s) => s === 0 || !!S.hand, fallen = (S, s) => s ? S.lost1 || (S.lost1 = []) : S.lost;
+  /* S.foeSk: the computer uses the skills of his fighters too, under the same rules as yours, one skill or move per order. His leaders
+     keep their plans instead and his shooters their marked shots, and the few skills that need a war drum or a second action at once stay yours */
+  const NOFOE = {roll: 1, bribe: 1, peerless: 1, conquer: 1, mimic: 1}, armed = (S, s) => s === 0 || !!S.hand || !!S.foeSk;
+  const ownSk = (S, u) => !u.s || !!S.hand || (!!S.foeSk && !u.lead && !UNITS[u.k].lord && !AIM[u.k] && !NOFOE[skId(u)]);
   const cool = (S, s) => { for (const u of [...S.us, ...S.res]) if (u.s === s && u.cd > 0 && u.cd < 90) u.cd--; };
   function kill(S, v, by, ev, how) {
     if (!v || !S.us.includes(v)) return false;
     if (v.sh > 0 && how !== 'flee' && how !== 'self') { v.sh--; v.sht = 0; ev.push({e: 'block', u: v.i, by: by ? by.i : 0}); return false; }
     /* a commander is only ever captured by a move. Skills, fire and falling rocks just make his head spin */
-    if (v.lead && (v.s || S.hand) && by && how !== 'cap' && how !== 'run' && how !== 'flee') { ev.push({e: 'guard', u: v.i, by: by.i}); stun(S, v, 1, ev); return false; }
+    if (v.lead && (v.s || S.hand || S.foeSk) && by && how !== 'cap' && how !== 'run' && how !== 'flee') { ev.push({e: 'guard', u: v.i, by: by.i}); stun(S, v, 1, ev); return false; }
     /* a boss with a second life does not budge: whoever struck him bounces off, and his roar throws everybody around him back a square */
     if (v.lives > 1 && how !== 'flee') {
       v.lives--; gain(S, by, 4, ev, v.x, v.y); const E = {e: 'phase', u: v.i, x: v.x, y: v.y, lives: v.lives, by: by ? by.i : 0}; ev.push(E);
@@ -637,7 +651,7 @@ const RULES = (() => {
       gain(S, by, PTS[v.c] + (S.tre.coins ? 1 : 0) + (by && has(by, 'plunder') ? 2 : 0), ev, v.x, v.y);
       drum(S, PTS[v.c] * (by && has(by, 'drummer') ? 2 : 1), ev);
       /* attacking pays: every capture brings all your skills a turn closer */
-      cool(S, 0); if (S.hand && !v.lead) { drum(S, Math.ceil(PTS[v.c] / 2), ev, 1); if (!v.tmp && !v.sum && !again) fallen(S, 1).push(v); }
+      cool(S, 0); if (!v.lead) { if (S.hand) drum(S, Math.ceil(PTS[v.c] / 2), ev, 1); if ((S.hand || S.foeSk) && !v.tmp && !v.sum && !again) fallen(S, 1).push(v); }
       if (v.lead) { S.over = 1; S.why = how === 'drown' ? 'drown' : 'mate'; }
     } else {
       S.falls = (S.falls || 0) + 1; if (S.hand) { if (by && by.s) reap(S, by, ev); drum(S, PTS[v.c] * (by && has(by, 'drummer') ? 2 : 1), ev, 1); cool(S, 1); }
@@ -660,7 +674,8 @@ const RULES = (() => {
   function drum(S, n, ev, s) { if (S.noDrum) return; const k = s ? 'mor1' : 'morale', b = S[k] || 0, v = S[k] = Math.min(S.mMax, b + n); if (v !== b) ev.push(Object.assign({e: 'drum', v, full: v >= S.mMax && b < S.mMax}, s && {s})); }
   /* shoves somebody up to n squares, as far as there is room. On ice he slides on until something stops him; knights never slip */
   const slips = (S, u) => u.c !== 'N' && S.ter[ix(S, u.x, u.y)] === T.ICE;
-  function push(S, u, dx, dy, n, ev) { let k = 0; while ((k < n || (k && slips(S, u))) && (empty(S, u.x + dx, u.y + dy) || (S.sea && !u.lead && wat(S, u.x + dx, u.y + dy) && !at(S, u.x + dx, u.y + dy)))) { u.x += dx; u.y += dy; k++; } if (k) { ev.push({e: 'push', u: u.i, x: u.x, y: u.y}); trap(S, u, ev); } return k; }
+  /* an arrow tower is built onto its ship: it never moves, so a shove knocks it down */
+  function push(S, u, dx, dy, n, ev) { if (u.k === 'atower') return 0; let k = 0; while ((k < n || (k && slips(S, u))) && (empty(S, u.x + dx, u.y + dy) || (S.sea && !u.lead && wat(S, u.x + dx, u.y + dy) && !at(S, u.x + dx, u.y + dy)))) { u.x += dx; u.y += dy; k++; } if (k) { ev.push({e: 'push', u: u.i, x: u.x, y: u.y}); trap(S, u, ev); } return k; }
   const stun = (S, u, n, ev) => { u.st = Math.max(u.st, u.lead || u.lives ? 1 : n); u.ch = 0; ev.push({e: 'stun', u: u.i, n: u.st}); };
   /* a covered pit. The first enemy of whoever dug it to stop on it, or to be thrown there, is gone. A commander only sprains his foot */
   const pitAt = (S, x, y) => S.traps.find(t => t.x === x && t.y === y) || null;
@@ -908,9 +923,10 @@ const RULES = (() => {
   const common = v => !v.lead && !v.lives && v.c !== 'T';
   const SKILLS = {
     /* ---------- pawns ---------- */
-    thrust: {n: 'Long Thrust', h: '突刺', cd: 3, rush: 1, d: 'Charges 1 or 2 squares forward and runs his spear through everyone on the way, and through the next square too.', b: 'Charge 1 or 2 squares, spearing all on the way and beyond.',
-      tg(S, u) { const r = [], f = fwd(u); let hit = 0; for (let n = 1; n < 3; n++) { const y = u.y + n * f, a = at(S, u.x, y), b = at(S, u.x, y + f); if (!foot(S, u, u.x, y) || (a && a.s === u.s)) break; if (a) hit = 1; if (hit || (b && b.s !== u.s)) r.push({x: u.x, y}); } return r; },
-      run(S, u, x, y, ev) { const f = fwd(u), E = {e: 'thrust', u: u.i, fx: u.x, fy: u.y, x, y, dy: f, on: [], b: 0}; ev.push(E); while (u.y !== y) { const a = at(S, x, u.y + f); E.on.push(a ? a.i : 0); if (a && !kill(S, a, u, ev, 'thrust')) { E.stop = 1; break; } u.y += f; } E.ex = x; E.ey = u.y; if (!E.stop) { const b = at(S, x, y + f); if (b && b.s !== u.s) { E.b = b.i; kill(S, b, u, ev, 'thrust'); } } arrive(S, u, ev); }},
+    /* a common soldier: one charge, one enemy. He only ever runs over free ground, so whoever stands right in front of him blocks it */
+    thrust: {n: 'Long Thrust', h: '突刺', cd: 3, rush: 1, d: 'Charges 1 or 2 free squares straight ahead and runs his spear through the one enemy right in front of where he stops.', b: 'Charge 1 or 2 free squares, spear the enemy ahead.',
+      tg(S, u) { const r = [], f = fwd(u); for (let n = 1; n < 3; n++) { const y = u.y + n * f; if (!vacant(S, u, u.x, y)) break; const b = at(S, u.x, y + f); if (b && b.s !== u.s) r.push({x: u.x, y}); } return r; },
+      run(S, u, x, y, ev) { const f = fwd(u), E = {e: 'thrust', u: u.i, fx: u.x, fy: u.y, x, y, dy: f, on: [], b: 0}; ev.push(E); while (u.y !== y) { E.on.push(0); u.y += f; } E.ex = x; E.ey = u.y; const b = at(S, x, y + f); if (b && b.s !== u.s) { E.b = b.i; kill(S, b, u, ev, 'thrust'); } arrive(S, u, ev); }},
     bash: {n: 'Shield Rush', h: '盾衝', cd: 4, free: 1, d: 'Rushes an enemy up to 2 squares away, straight or diagonally ahead, shoves it back and takes its square. No room behind it? Crushed. His shield goes up.', b: 'Rush an enemy ahead: shove it back, or crush it.',
       tg: (S, u) => [0, -1, 1].map(k => meet(S, u, [k, fwd(u)], 2)).filter(Boolean),
       run(S, u, x, y, ev) { const v = at(S, x, y), dx = Math.sign(x - u.x), dy = Math.sign(y - u.y), E = {e: 'bash', u: u.i, fx: u.x, fy: u.y, x, y, dx, dy, v: v.i}; ev.push(E); shove(S, v, dx, dy, 1, u, ev); if (at(S, x, y)) { E.stop = 1; u.x = x - dx; u.y = y - dy; } else { u.x = x; u.y = y; } E.ex = u.x; E.ey = u.y; if (!u.sh) { u.sh = u.sht = 1; ev.push({e: 'shield', u: u.i}); } arrive(S, u, ev); }},
@@ -1012,14 +1028,14 @@ const RULES = (() => {
       over(S, u, d) { for (let n = 1; n < 4; n++) { const x = u.x + d[0] * n, y = u.y + d[1] * n, v = at(S, x, y); if (v) return v.s !== u.s && !v.lead && vacant(S, u, x + d[0], y + d[1]) ? {v, x: x + d[0], y: y + d[1]} : null; if (!foot(S, u, x, y)) return null; } return null; }, tg(S, u) { return ALL8.map(d => this.over(S, u, d)).filter(Boolean).map(q => ({x: q.x, y: q.y})); }, more(S, u) { return (u.jp || 0) < 3 && this.tg(S, u).length > 0; },
       run(S, u, x, y, ev) { const v = this.over(S, u, [Math.sign(x - u.x), Math.sign(y - u.y)]).v, E = {e: 'flit', u: u.i, v: v.i, fx: u.x, fy: u.y, tx: v.x, ty: v.y, x, y, n: u.jp = (u.jp || 0) + 1}; ev.push(E); if (kill(S, v, u, ev, 'cut')) { u.x = x; u.y = y; arrive(S, u, ev); } else E.stop = 1; }},
     encore: {n: 'Encore', h: '胡笳十八拍', cd: 4, free: 1, own: 1, d: 'Plays for one of your soldiers up to 4 squares away. Its skill is ready again at once.', b: 'Make the skill of a soldier within 4 ready again.',
-      tg: (S, u) => pals(S, u, v => kd(u, v) < 5 && v.cd > 0 && v.cd < 90 && !(v.st > 0) && !v.nosk && UNITS[v.k].sk && !SKILLS[UNITS[v.k].sk].own), run(S, u, x, y, ev) { const v = at(S, x, y); v.cd = 0; ev.push({e: 'encore', by: u.i, u: v.i}); }},
+      tg: (S, u) => pals(S, u, v => kd(u, v) < 5 && v.cd > 0 && v.cd < 90 && !(v.st > 0) && !v.nosk && UNITS[v.k].sk && !SKILLS[UNITS[v.k].sk].own && ownSk(S, v)), run(S, u, x, y, ev) { const v = at(S, x, y); v.cd = 0; ev.push({e: 'encore', by: u.i, u: v.i}); }},
     stab: {n: 'No Witnesses', h: '行刺', cd: 4, rush: 1, d: 'Captures an enemy up to 4 squares away that is on its own: one whom none of its comrades protects, so that nobody can strike back.', b: 'Capture an enemy within 4 that nobody protects.',
       tg: (S, u) => foes(S, u, v => kd(u, v) < 5 && common(v) && foot(S, u, v.x, v.y) && !avenged(S, u, v)), run(S, u, x, y, ev) { assault(S, u, at(S, x, y), ev, 'stab', 'cut', 1); arrive(S, u, ev); }},
     maze: {n: 'Stone Maze', h: '八陣圖', cd: 6, free: 1, d: 'Stones rise around an enemy. It and everyone within 2 squares of it freeze for a turn.', b: 'Freeze an enemy and everyone within 2 squares.', tg: (S, u) => foes(S, u), run(S, u, x, y, ev) { const a = foes(S, u, v => kd(v, {x, y}) < 3); ev.push({e: 'maze', by: u.i, x, y}); for (const v of a) stun(S, v, 1, ev); }},
     /* ---------- rooks ---------- */
     plow: {n: 'Steamroller', h: '輾壓', cd: 4, rush: 1, d: 'Rolls up to 3 squares in any line, shoving enemies ahead of it. No room behind them? Crushed.', b: 'Roll up to 3 squares. Shove them, or crush them.',
       /* worked out square by square: who is pushed where, and who goes under the wheels */
-      roll(S, u, d) { const P = [], to = new Map(), occ = (x, y) => S.us.find(v => v !== u && (to.has(v) ? to.get(v) && to.get(v).x === x && to.get(v).y === y : v.x === x && v.y === y)); for (let n = 1; n < 4; n++) { const x = u.x + d[0] * n, y = u.y + d[1] * n, a = x + d[0], b = y + d[1]; if (!foot(S, u, x, y)) break; const v = occ(x, y); if (!v) { P.push({x, y}); continue; } if (v.s === u.s) break; if ((open(S, a, b) || (S.sea && !v.lead && wat(S, a, b))) && !occ(a, b)) { let p = a, q = b; while (v.c !== 'N' && S.ter[ix(S, p, q)] === T.ICE && (open(S, p + d[0], q + d[1]) || (S.sea && !v.lead && wat(S, p + d[0], q + d[1]))) && !occ(p + d[0], q + d[1])) { p += d[0]; q += d[1]; } to.set(v, {x: p, y: q}); P.push({x, y, v: v.i, tx: p, ty: q}); } else if (v.sh > 0 || v.lead || v.lives > 1) break; else { to.set(v, null); P.push({x, y, v: v.i}); } } return P; },
+      roll(S, u, d) { const P = [], to = new Map(), occ = (x, y) => S.us.find(v => v !== u && (to.has(v) ? to.get(v) && to.get(v).x === x && to.get(v).y === y : v.x === x && v.y === y)); for (let n = 1; n < 4; n++) { const x = u.x + d[0] * n, y = u.y + d[1] * n, a = x + d[0], b = y + d[1]; if (!foot(S, u, x, y)) break; const v = occ(x, y); if (!v) { P.push({x, y}); continue; } if (v.s === u.s) break; if (v.k !== 'atower' && (open(S, a, b) || (S.sea && !v.lead && wat(S, a, b))) && !occ(a, b)) { let p = a, q = b; while (v.c !== 'N' && S.ter[ix(S, p, q)] === T.ICE && (open(S, p + d[0], q + d[1]) || (S.sea && !v.lead && wat(S, p + d[0], q + d[1]))) && !occ(p + d[0], q + d[1])) { p += d[0]; q += d[1]; } to.set(v, {x: p, y: q}); P.push({x, y, v: v.i, tx: p, ty: q}); } else if (v.sh > 0 || v.lead || v.lives > 1) break; else { to.set(v, null); P.push({x, y, v: v.i}); } } return P; },
       tg(S, u) { return ALL8.flatMap(d => { const p = this.roll(S, u, d), k = p.findIndex(q => q.v); return k < 0 ? [] : p.slice(k); }); },
       run(S, u, x, y, ev) { const fx = u.x, fy = u.y, n = Math.max(Math.abs(x - u.x), Math.abs(y - u.y)), P = this.roll(S, u, [Math.sign(x - u.x), Math.sign(y - u.y)]).slice(0, n), hit = new Set(); ev.push({e: 'plow', u: u.i, fx: u.x, fy: u.y, x, y, steps: P}); for (const q of P) { const v = q.v && byId(S, q.v); if (v) { if (q.tx === undefined) { hit.delete(v); kill(S, v, u, ev, edge(S, v.x + Math.sign(x - fx), v.y + Math.sign(y - fy)) ? 'fall' : 'crush'); } else { v.x = q.tx; v.y = q.ty; hit.add(v); } } u.x = q.x; u.y = q.y; } for (const v of hit) if (S.us.includes(v)) stun(S, v, 1, ev); arrive(S, u, ev); }},
     ram: {n: 'Battering Ram', h: '衝撞', cd: 5, rush: 1, d: 'Charges the first enemy in any line and bowls it into the next one behind: both fall.', b: 'Bowl an enemy into the next one. Both fall.',
@@ -1096,7 +1112,7 @@ const RULES = (() => {
     watch: {n: 'Arrow Tower', h: '造箭塔', cd: 5, free: 1, d: 'Builds a tower on his ship. Each time she sails, it shoots the first enemy straight ahead, up to 5 squares off.', b: 'Build a tower that shoots ahead when she sails.', tg(S, u) { const q = shipAt(S, u.x, u.y); return q ? decks(q).filter(c => empty(S, c.x, c.y) && !steer(q, c.x, c.y)) : []; }, run(S, u, x, y, ev) { const v = put(S, 'atower', u.s, x, y); v.sum = v.mv = 1; ev.push({e: 'tower', u: v.i, x, y, by: u.i}); }},
     gate: {n: 'Dragon Gate Leap', h: '躍龍門', cd: 5, rush: 1, d: 'Leaps onto an enemy up to 3 squares away, over water and wood, and captures it.', b: 'Leap onto an enemy up to 3 squares away.', tg: (S, u) => foes(S, u, v => kd(u, v) < 4 && foot(S, u, v.x, v.y)), run(S, u, x, y, ev) { assault(S, u, at(S, x, y), ev, 'gate', 'trample', 1); arrive(S, u, ev); }},
     drums: {n: 'War Drums', h: '擂鼓進船', cd: 3, free: 1, d: 'His ship sails now, forward or back, and so does every ship you steer. Rams hit 1 harder.', b: 'His ship sails now, and every ship you steer.', ways: q => q.ax === 'v' ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]],
-      tg(S, u) { const q = shipAt(S, u.x, u.y); if (!q || q.ch) return []; return this.ways(q).filter(d => { const r = nudge(S, q, d[0], d[1], u.s); if (!inb(S, u.x + d[0], u.y + d[1]) || !r || (r.hit.length && !r.hit.some(o => hostile(S, o, u.s)))) return false; if (!full(S, u.s)) return true; const C = clone(S), Q = C.ships.find(o => o.i === q.i); sail(C, Q, d[0], d[1], HULLS[q.t].spd, byId(C, u.i), []); return !(u.s ? C.over > 0 : C.over < 0) && !inCheck(C, u.s); }).map(d => ({x: u.x + d[0], y: u.y + d[1]})); },
+      tg(S, u) { const q = shipAt(S, u.x, u.y); if (!q || q.ch) return []; return this.ways(q).filter(d => { const r = nudge(S, q, d[0], d[1], u.s); if (!inb(S, u.x + d[0], u.y + d[1]) || !r || (r.hit.length && !r.hit.some(o => hostile(S, o, u.s)))) return false; if (!armed(S, u.s)) return true; const C = clone(S), Q = C.ships.find(o => o.i === q.i); sail(C, Q, d[0], d[1], HULLS[q.t].spd, byId(C, u.i), []); return !(u.s ? C.over > 0 : C.over < 0) && !inCheck(C, u.s); }).map(d => ({x: u.x + d[0], y: u.y + d[1]})); },
       run(S, u, x, y, ev) { const q = shipAt(S, u.x, u.y), d = [x - u.x, y - u.y]; ev.push({e: 'beat', u: u.i}); sail(S, q, d[0], d[1], HULLS[q.t].spd, u, ev, 3); autoSail(S, u.s, f => { f(ev); return !!S.over; }, {skip: q.i, dmg: 3}); }},
     ruse: {n: 'Burning Ship', h: '苦肉計', cd: 99, d: 'Sets his own ship alight and drives it on until it hits: 4 hull, 5 from an assault boat, and flames.', b: 'Set his ship alight and ram: 4 hull, 5 with a beak.', aim(S, u, d) { const q = shipAt(S, u.x, u.y); if (!q || q.ch) return null; const C = clone(S), Q = C.ships.find(o => o.i === q.i); let r = null; for (let n = 0; n < 12; n++) { r = nudge(C, Q, d[0], d[1], u.s); if (!r || r.hit.length) break; for (const v of r.run) C.us.splice(C.us.indexOf(v), 1); shift(C, Q, d[0], d[1]); } if (!r || !r.hit.length) return null; const o = r.hit.find(o => S.us.some(v => v.s !== u.s && aboard(o, v))); return o ? ahead(Q, d[0], d[1]).filter(p => aboard(o, p)).sort((a, b) => Math.abs(a.x - u.x) + Math.abs(a.y - u.y) - Math.abs(b.x - u.x) - Math.abs(b.y - u.y))[0] : null; }, tg(S, u) { const q = shipAt(S, u.x, u.y); return q ? SKILLS.drums.ways(q).map(d => this.aim(S, u, d)).filter(Boolean) : []; }, run(S, u, x, y, ev) { const q = shipAt(S, u.x, u.y), d = SKILLS.drums.ways(q).find(d => { const p = this.aim(S, u, d); return p && p.x === x && p.y === y; }); q.ab = 1; ev.push({e: 'aura', u: u.i, c: '#ff8a3c'}, {e: 'ablaze', i: q.i, own: 1}); sail(S, q, d[0], d[1], 12, u, ev, 4); if (S.ships.includes(q)) ignite(S, ahead(q, d[0], d[1]).filter(p => shipAt(S, p.x, p.y)), u, ev, 0); }},
     bells: {n: 'Hundred Riders', h: '百騎劫營', cd: 5, rush: 1, cells: 1, d: 'Swings onto an enemy up to 3 squares away and captures it, and is off again before anybody can blink: to any free square within 3 of it.', b: 'Capture within 3, then slip away to a square within 3.',
@@ -1138,7 +1154,7 @@ const RULES = (() => {
   const skId = u => u.mim || UNITS[u.k].sk;
   const cdOf = (S, u) => { const k = SKILLS[UNITS[u.k].sk], b = k ? k.cd : 99; if (b > 90) return b; return Math.max(1, b - (u.lv > 1 ? 1 : 0) - (u.s === 0 && S.tre.artofwar ? 1 : 0) - (u.lead ? S.works.tent || 0 : 0)); };
   const skillOf = u => u.nosk ? null : SKILLS[skId(u)] || null;
-  function skillTargets(S, u) { const k = skillOf(u); if (!k || u.cd > 0 || u.st > 0 || (S.lock && S.lock !== u.i) || (inWater(S, u) && !swims(u))) return []; if (u.ch > 0) return []; return k.tg(S, u).map(p => ({x: p.x, y: p.y})); }
+  function skillTargets(S, u) { const k = skillOf(u); if (!k || u.cd > 0 || u.st > 0 || (S.lock && S.lock !== u.i) || (inWater(S, u) && !swims(u)) || !ownSk(S, u)) return []; if (u.ch > 0) return []; return k.tg(S, u).map(p => ({x: p.x, y: p.y})); }
   const ultTargets = (S, s = 0) => { const L = lordOf(S, s), U = L && ULTS[L.k]; if (!U || (s ? S.mor1 || 0 : S.morale) < S.mMax || S.lock) return null; return U.tg ? U.tg(S, L).map(p => ({x: p.x, y: p.y})) : [{x: L.x, y: L.y}]; };
   function depSpots(S) { const r = [], L = lordOf(S, 0), q = L && shipAt(S, L.x, L.y); for (let y = 0; y < S.h; y++) for (let x = 0; x < S.w; x++) if (empty(S, x, y) && (zone(S, x, y) || (L && kd(L, {x, y}) === 1) || (q && aboard(q, {x, y})))) r.push({x, y}); return r; }
   /* where you may put people: your last rows, or your own ships */
@@ -1154,7 +1170,7 @@ const RULES = (() => {
       const u = byId(S, A.u), id = skId(u), k = skillOf(u), n = () => u.s ? S.falls || 0 : S.kills, won = n(); S.free = !!k.free; if (S.must === u.i) S.must = 0; ev.push({e: 'skill', u: u.i, sk: id, x: A.x, y: A.y}); k.run(S, u, A.x, A.y, ev, A.p); const hit = n() > won && !S.over;
       /* a borrowed skill is used at once, a string of leaps goes on as long as it captures, everything else has to cool down */
       if (id === 'mimic') u.cd = 0; else if (k.more && hit && S.us.includes(u) && k.more(S, u)) { u.cd = 0; S.next = u.i; } else { u.mim = u.jp = 0; u.cd = cdOf(S, u); }
-      if (k.rush && hit) { S.free = true; ev.push({e: 'rush', u: u.i}); } /* on the word of Liu Bei */ if (u.fm && !k.free) { u.fm = 0; S.free = true; } if (u.pin) snare(S, u, ev);
+      if (k.rush && hit && full(S, u.s)) { S.free = true; ev.push({e: 'rush', u: u.i}); } /* on the word of Liu Bei */ if (u.fm && !k.free) { u.fm = 0; S.free = true; } if (u.pin) snare(S, u, ev);
     }
     else if (A.t === 'dep') { const n = S.res.findIndex(r => r.i === A.u), u = S.res.splice(n, 1)[0]; u.x = A.x; u.y = A.y; u.s = 0; u.mv = 0; if (has(u, 'stalwart') || u.lv > 2) u.sh = 1; S.us.push(u); S.dep++; if (S.tre.tally && S.dep < 3) S.free = true; ev.push({e: 'deploy', u: u.i, x: u.x, y: u.y, k: u.k}); trap(S, u, ev); }
     else if (A.t === 'ult') { const s = A.s || 0, L = lordOf(S, s), U = ULTS[L.k]; S[s ? 'mor1' : 'morale'] = 0; S.noDrum = 1; ev.push({e: 'ult', u: L.i, k: L.k}); U.run(S, L, ev, A.x, A.y); S.noDrum = 0; ev.push(Object.assign({e: 'drum', v: 0}, s && {s})); S.free = true; }
@@ -1240,15 +1256,20 @@ const RULES = (() => {
     if (F.rams.length) for (const [i, hp] of at0) { const c = C.ships.find(q => q.i === i), n = hp - (c ? c.hp : 0); if (n > 0) F.hull.push({i, n, sunk: !c}); } return F;
   }
   const sailOut = (C, side) => { const seg = f => { f([]); soak(C, []); return !!C.over; }; return autoOx(C, side, seg) || autoTurn(C, side, seg) || autoSail(C, side, seg); };
+  /* every skill action of a side. lite: only the handful the computer looks at */
+  function skillActs(S, side, o, M, r = []) {
+    for (const u of S.us) if (u.s === side && !(M && u !== M)) { let T1 = skillTargets(S, u); const k = T1.length && skillOf(u); if (k && k.best && o && o.lite) T1 = k.best(S, u, T1); for (const p of T1) { let ps = k.pick ? k.pick(S, u, p.x, p.y) : []; if (o && o.lite && k.cells) ps = k.few(S, u, p.x, p.y, ps); for (const q of ps.length ? ps : [0]) r.push({t: 'sk', u: u.i, x: p.x, y: p.y, p: q}); } }
+    return r;
+  }
   function allActions(S, side, o) {
     const r = [], g = gridOf(S), M = forced(S, side);
     if (S.lock && full(S, side)) { const u = byId(S, S.lock); if (u) for (const m of gen(S, g, u, true)) r.push({t: 'mv', u: u.i, x: m[0], y: m[1]}); r.push(Object.assign({t: 'pass'}, side && {s: side})); return r; }
     /* nobody who cannot swim jumps in by himself */ const dry = o && o.lite && S.sea;
     for (const u of S.us) if (u.s === side && !(M && u !== M)) for (const m of gen(S, g, u, false)) { if (dry && !m[2] && !u.wet && S.ter[m[1] * S.w + m[0]] === 3 && !swims(u)) continue; r.push({t: 'mv', u: u.i, x: m[0], y: m[1], cs: m[3]}); }
-    if (full(S, side) && !(o && o.basic)) {
-      for (const u of S.us) if (u.s === side && !(M && u !== M)) { let T1 = skillTargets(S, u); const k = T1.length && skillOf(u); if (k && k.best && o && o.lite) T1 = k.best(S, u, T1); for (const p of T1) { let ps = k.pick ? k.pick(S, u, p.x, p.y) : []; if (o && o.lite && k.cells) ps = k.few(S, u, p.x, p.y, ps); for (const q of ps.length ? ps : [0]) r.push({t: 'sk', u: u.i, x: p.x, y: p.y, p: q}); } }
+    if (armed(S, side) && !(o && o.basic)) {
+      skillActs(S, side, o, M, r);
       if (M) return r; if (!side && S.res.length) { let sp = depSpots(S); if (o && o.lite) { const L = lordOf(S, 0), top = S.h - S.dz; sp = sp.filter(p => p.y === top || p.y === S.h - 1 && (p.x === 0 || p.x === S.w - 1) || (L && kd(L, p) === 1)); } const seenK = new Set(); for (const q of S.res) { if (o && o.lite) { if (seenK.has(q.k) || seenK.size > 3) continue; seenK.add(q.k); } for (const p of sp) r.push({t: 'dep', u: q.i, x: p.x, y: p.y}); } }
-      const ut = ultTargets(S, side); if (ut) for (const p of ut) r.push(Object.assign({t: 'ult', x: p.x, y: p.y}, side && {s: side}));
+      const ut = full(S, side) && ultTargets(S, side); if (ut) for (const p of ut) r.push(Object.assign({t: 'ult', x: p.x, y: p.y}, side && {s: side}));
     }
     return r;
   }
@@ -1327,18 +1348,30 @@ const RULES = (() => {
     S._hot = null; const hot = (x, y, k) => { if (inb(S, x, y)) { S._hot = S._hot || {}; const i = y * S.w + x; S._hot[i] = Math.min(k, S._hot[i] || 1); } }; for (const F of S.fronts) if (!F.s && F.n > 0) for (let n = 1; n < 3 && n <= F.n; n++) for (const p of frontRow(S, F, F.y + F.dy * n)) hot(p.x, p.y, n > 1 ? .7 : .15); for (const u of S.us) if (u.k === 'ox' && !u.s) hot(u.x, u.y - 1, .5); for (const m of S.marks) if (m.k === 'boulder' || m.k === 'rope') for (const p of reach(S, m)) hot(p.x, p.y, .3);
     /* what the ships are worth to whoever stands on them */ S._sh = 0; for (const q of S.ships) { let a = 0, b = 0; for (const u of S.us) if (aboard(q, u)) { if (u.s) b++; else a++; } const w = (q.hp - (q.ab ? 3 : 0)) * .12; if (a > b) S._sh += w + a * .025 * q.hp; else if (b > a) S._sh -= w + b * .025 * q.hp;
       /* a ship under way towards the other side is worth something */ if (!q.ch) for (const s of [0, 1]) { const h = (s ? b : a) && heading(S, q, s); if (!h) continue; let d0 = 99, d1 = 99; for (const u of S.us) if (u.s !== s && !aboard(q, u)) { const m = Math.max(0, q.x - u.x, u.x - q.x - q.w + 1), n = Math.max(0, q.y - u.y, u.y - q.y - q.h + 1), M = Math.max(0, q.x + h[0][0] - u.x, u.x - q.x - h[0][0] - q.w + 1), N = Math.max(0, q.y + h[0][1] - u.y, u.y - q.y - h[0][1] - q.h + 1); d0 = Math.min(d0, m + n); d1 = Math.min(d1, M + N); } if (d1 < d0) S._sh += s ? -.45 : .45; } } };
+  /* The other side can answer a move with a skill as well as with a move. answer() is what is left for side after the worst of those
+     skills, each looked at on a copy, with the captures that follow: v as it was if no skill can do worse */
+  function answer(C, side, v, bounty, clumsy) {
+    const opp = 1 - side, set = D => { prep(D); D._bounty = bounty; if (clumsy) { D._hunt = null; D._men = 1e3; } return gridOf(D); }, end = D => (D.over > 0) === (side === 0) ? 900 : -900; let w = v;
+    for (const B of skillActs(C, opp, {lite: 1}, forced(C, opp))) {
+      const D = clone(C), r = act(D, B), on = r.free && full(D, opp) && !D.over; if (!on && !D.over && stirs(D, opp)) sailOut(D, opp);
+      /* a free skill leaves him his move: then he goes on capturing */ const x = D.over ? end(D) : on ? -search(D, set(D), opp, 0, -1e9, 1e9, 2) : search(D, set(D), side, 0, -1e9, 1e9, 2); if (x < w) w = x;
+    }
+    return w;
+  }
   /* pick an action. d = look-ahead, z = how sloppy, res = value of units still in reserve */
   function think(S, side, o) {
     o = o || {d: 2, z: 0}; const list = allActions(S, side, {lite: 1}), out = [];
     /* it takes two moves to see a checkmate, and a battle that is won in all but name has to end some time. An enemy who only ever thinks one move ahead stays clumsy: against him even a lord on his own can still win */ const H = prey(S), clumsy = side === 1 && o.d < 2, hunt = H && H.s !== side && !clumsy, d = hunt ? Math.max(S.us.length < 7 && !S.us.some(u => u.s !== side && u !== H) ? 3 : 2, o.d) : o.d, z = hunt && S.turn > 20 ? Math.min(o.z, .25) : o.z, bounty = side === 0 && (!lordOf(S, 1) || S.us.filter(u => u.s === 1 && !u.lead).length < few(S)) ? 3.5 : 0; let calm; const base = side === 0 ? S.res.reduce((n, u) => n + MAT[u.c] * .8, 0) : 0;
+    /* does the other side have a skill ready? Then every move here has to be looked at against those too */ const opp = 1 - side, stings = armed(S, opp) && S.us.some(u => u.s === opp && !(u.cd > 0) && !(u.st > 0) && skillOf(u) && ownSk(S, u));
     for (const A of list) {
       if (o.noLord && A.t === 'mv') { const v = at(S, A.x, A.y); if (v && v.lead) continue; }
-      const C = clone(S), r = act(C, A); let s; if (!(r.free && side === 0) && stirs(C, side) && !C.over) sailOut(C, side);
+      const C = clone(S), r = act(C, A); let s, again = null; if (!(r.free && side === 0) && stirs(C, side) && !C.over) sailOut(C, side);
       if (C.over) s = (C.over > 0) === (side === 0) ? 900 : -900;
       else {
         prep(C); C._bounty = bounty; if (clumsy) { C._hunt = null; C._men = 1e3; } const g = gridOf(C), free = r.free && side === 0;
         if (side === 0 && !free && inCheck(C, 0)) continue;
-        s = free ? search(C, g, side, Math.max(1, d - 1), -1e9, 1e9, 2) - .05 : -search(C, g, 1 - side, d - 1, -1e9, 1e9, 3);
+        s = free ? search(C, g, side, Math.max(1, d - 1), -1e9, 1e9, 2) - .05 : -search(C, g, 1 - side, d - 1, -1e9, 1e9, 3); if (!free && stings) again = {C, v: s};
+        /* a skill that wins nothing is a skill wasted for a few turns */ if (side === 1 && A.t === 'sk') s -= .15;
         if (side === 0) {
           s += (C.res.reduce((n, u) => n + MAT[u.c] * .8, 0) - base);
           for (const u of C.us) { if (u.s === 1 && u.st > 0) s += .25 * MAT[u.c]; if (u.s === 0 && u.fm) s += .5; if (u.ch > 0) s += 3; if (u.s === 1 && u.pin) s += .22 * MAT[u.c]; if (!u.s) s += (u.roll ? 1.6 : 0) + (u.back > 0 ? 2.5 : 0) + (u.cof ? 1.4 : 0) + (u.mim ? .7 : 0); }
@@ -1352,10 +1385,13 @@ const RULES = (() => {
         }
       }
       if (S.wheels.length && !C.over && C.wheels.some((W, i) => W.q !== S.wheels[i].q)) s += PRESS * (menace(C, 1 - side) - (calm === undefined ? calm = menace(S, 1 - side) : calm));
-      if (z) s += (rand(S) - .5) * 2 * z;
-      out.push([s, A]);
+      out.push([s, A, again, z ? (rand(S) - .5) * 2 * z : 0]);
     }
     if (!out.length) return null;
+    /* Now the best of them against the other side's skills. A skill can only make a move look worse, never better, so going down the list
+       it is enough to stop where the next one could not beat the best so far even before that, sloppiness included */
+    if (stings) { out.sort((p, q) => q[0] - p[0]); let best = -1e9; for (let i = 0; i < out.length; i++) { const q = out[i]; if (i > 5 && q[0] <= best - 2 * z - .01) break; if (q[2]) { const w = answer(q[2].C, side, q[2].v, bounty, clumsy); if (w < q[2].v) q[0] -= q[2].v - w; } if (q[0] > best) best = q[0]; } }
+    for (const q of out) q[0] += q[3];
     out.sort((p, q) => q[0] - p[0]);
     if (z && out.length > 3 && rand(S) < z * .12 && out[0][0] < 400) return out[1 + (rand(S) * Math.min(4, out.length - 1) | 0)][1];
     return out[0][1];
@@ -1381,7 +1417,8 @@ const RULES = (() => {
     const all = []; S.side = 1; S.lock = 0; S.turnKills = 0; S.cul[1] = []; for (const u of S.us) { u.fm = 0; u.ch = 0; }
     const seg = f => { const ev = [], was = stood(S); f(ev); crumble(S, was, ev); soak(S, ev); goal(S, ev); if (ev.length) { all.push(ev); if (snaps) snaps.push(clone(S)); } return S.over; };
     /* 1. last turn's aimed shots land, if the shooter is still standing */
-    const by = new Map(); for (const m of S.marks) { const u = byId(S, m.by); if (u && u.s === 1 && !(u.st > 0)) { const q = m.by + m.k; if (!by.has(q)) by.set(q, []); by.get(q).push(m); } }
+    /* what a leader has shown comes first, so that no shot changes it on the way: the board showed both, and both happen as shown */
+    const by = new Map(); for (const m of [...S.marks].sort((a, b) => (REACH[b.k] || b.k === 'rope' ? 1 : 0) - (REACH[a.k] || a.k === 'rope' ? 1 : 0))) { const u = byId(S, m.by); if (u && u.s === 1 && !(u.st > 0)) { const q = m.by + m.k; if (!by.has(q)) by.set(q, []); by.get(q).push(m); } }
     S.marks = [];
     for (const ms of by.values()) if (seg(ev => { const m0 = ms[0], i = m0.by, u = byId(S, i), sh = shipAt(S, m0.x, m0.y); /* felled by a friend's shot a moment ago */ if (!u) return;
       if (m0.k === 'drill') { if (sh && kd(u, m0) < 2 && S.us.some(v => v.s === 0 && aboard(sh, v))) { ev.push({e: 'drill', by: i, i: sh.i, x: m0.x, y: m0.y, n: 2}); hull(S, sh, 2, u, ev); } return; }
@@ -1398,6 +1435,7 @@ const RULES = (() => {
       if (!A) break; used.push(A.u);
       if (seg(ev => ev.push(...act(S, A).ev))) return all;
     }
+    if (S.foeSk && !S.hand) { settleTurn(S, 1); S.next = 0; S.lock = 0; }
     /* then their oxen walk, every wheel turns that they stand on an arrow of, and every ship they are steering sails */
     if (autoOx(S, 1, seg) || autoTurn(S, 1, seg) || autoSail(S, 1, seg)) return all; S.omen = null;
     /* 3. reinforcements arrive; standing on the mark keeps them out */
@@ -1437,7 +1475,7 @@ const RULES = (() => {
   const foeOrders = S => (S.orders || 1) + (fury(S) ? 1 : 0) + (S.x2 && S.turn % S.x2 === 0 ? 1 : 0);
   /* a move that only one unit may make */
   function think1(S, u) { if (!u || u.st > 0) return null; const C = clone(S); for (const v of C.us) if (v.s === 1 && v.i !== u.i) v.st = Math.max(v.st, 1); const A = think(C, 1, {d: 1, z: 0}); return A && A.u === u.i ? A : null; }
-  const foeOpts = (S, k) => { const o = {}; if (k === 'shield') o.sh = 1; if (AIM[k]) o.aim = 2; return o; };
+  const foeOpts = (S, k) => { const o = {cd: 1}; if (k === 'shield') o.sh = 1; if (AIM[k]) o.aim = 2; return o; };
   /* ============================================================================
      WHO LEADS THE ENEMY. Every boss, and every famous general in an elite battle, has a plan of his own. Every so many turns he shows it on
      the board, and in his next turn it happens. tm on him counts down to the next time he shows something.
@@ -1474,7 +1512,7 @@ const RULES = (() => {
     /* 190 */
     dongzhuo: {first: 2, every: 3, when: S => S.phase > 1, run: (S, L, ev) => zap(S, L, ev, 1, 'pot', ROW3), call: S => S.turn % 4 === 3 && ['shield']},
     huaxiong: {first: 2, every: 3, d: 'Every 3rd turn he challenges a marked soldier. Whoever is still there next turn is cut down, and he stands in his place.', run: (S, L, ev) => show(S, L, ev, 'duel', victims(S, L).filter(v => kd(v, L) < 5 && foot(S, L, v.x, v.y) && !(v.sh > 0)).slice(0, 1).map(v => ({x: v.x, y: v.y, fx: L.x, fy: L.y})))},
-    xurong: {d: S => 'His men are quick: he gives two orders every ' + (S.x2 > 1 ? S.x2 + (S.x2 > 2 ? 'rd' : 'nd') + ' turn.' : 'turn.'), start(S) { S.x2 = S.x2 ? Math.max(1, S.x2 - 1) : 3; }},
+    xurong: {d: S => 'His men are quick: he gives two orders every ' + (S.x2 > 1 ? S.x2 + (S.x2 === 2 ? 'nd' : S.x2 === 3 ? 'rd' : 'th') + ' turn.' : 'turn.'), start(S) { S.x2 = S.x2 ? Math.max(1, S.x2 - 1) : 3; }},
     /* 208 */
     caocao: {first: 3, every: 3, when: S => S.phase > 1, run: (S, L, ev) => zap(S, L, ev, 2, 'arrow', COL3), call: S => S.turn % 4 === 2 && (S.phase > 1 ? ['spear', 'xbow'] : ['spear'])},
     zhouyu: {first: 2, every: 3, run: (S, L, ev) => zap(S, L, ev, S.phase > 1 ? 2 : 1, 'pot', ROW3), call: S => S.phase > 1 && S.turn % 4 === 1 && ['spear', 'spear']},
@@ -1517,7 +1555,7 @@ const RULES = (() => {
     for (const l of S.links.slice()) if (--l.t <= 0 || l.ids.length < 2) { S.links.splice(S.links.indexOf(l), 1); ev.push({e: 'unlink', ids: l.ids}); }
     for (const u of S.us.slice()) {
       if (u.s === 1 && u.st > 0) { if (--u.st === 0) ev.push({e: 'wake', u: u.i}); }
-      if (full(S, u.s)) { if (u.cd > 0) u.cd--; if (u.sht) { u.sht = 0; if (u.sh) { u.sh--; ev.push({e: 'unshield', u: u.i}); } } if (u.tmp && --u.tmp === 0) { S.us.splice(S.us.indexOf(u), 1); ev.push({e: 'kill', u: u.i, by: 0, how: u.cof ? 'coffin' : 'flee', x: u.x, y: u.y, s: u.s, c: u.c, k: u.k}); } }
+      if (armed(S, u.s)) { if (u.cd > 0) u.cd--; if (u.sht) { u.sht = 0; if (u.sh) { u.sh--; ev.push({e: 'unshield', u: u.i}); } } if (u.tmp && --u.tmp === 0) { S.us.splice(S.us.indexOf(u), 1); ev.push({e: 'kill', u: u.i, by: 0, how: u.cof ? 'coffin' : 'flee', x: u.x, y: u.y, s: u.s, c: u.c, k: u.k}); } }
     }
     for (const u of S.res) if (u.cd > 0) u.cd--;
     dawn(S, 0, ev);
@@ -1550,43 +1588,50 @@ const RULES = (() => {
     {n: 'Yellow Turban Rebellion', h: '黃巾之亂', y: '184 AD', ar: 't', pool: {zealot: 2.6, spear: 2.4, shield: 1.3, xbow: 1.1, cook: .7, runner: .6, rider: 2, archer: 1.6, mystic: 1.1, brute: 1}, cap: 'captain', elite: ['zhangbao', 'zhangliang'], boss: ['jiao'], maps: ['field', 'grove', 'hills', 'stream'], last: 'field', towns: [['Zhuo County', '涿郡'], ['Guangzong', '廣宗'], ['Julu Village', '鉅鹿'], ['Yingchuan', '潁川']],
       vs: {jiao: {pool: {spear: 2.6, shield: 1.8, xbow: 1.3, axeman: .6, drummer: .5, rider: 2.2, archer: 1.9, cart: 1}, cap: 'colonel', elite: ['luzhi', 'zhujun'], boss: ['huangfu'], maps: ['grove', 'field', 'hills', 'stream'], last: 'grove', towns: [['Changshe', '長社'], ['Guangzong', '廣宗'], ['Wancheng', '宛城'], ['Xiaquyang', '下曲陽']]}}},
     {n: 'Hulao Gate', h: '虎牢關', y: '190 AD', ar: 'h', pool: {spear: 1.5, shield: 2.4, xbow: 1.9, fire: 1, axeman: 1.1, drummer: .5, rider: 2.3, harcher: 1.3, qiang: .9, archer: 1.3, shade: .3, ram: 1.4, cata: 1}, cap: 'warden', elite: ['huaxiong', 'xurong'], boss: ['dongzhuo'], by: [['lubu'], [0, 1], {lives: 1}], maps: ['gate', 'hills', 'ruins', 'moat'], last: 'gate', towns: [['Sishui Pass', '汜水關'], ['Luoyang Ruins', '洛陽'], ['Xingyang', '滎陽'], ['Suanzao Camp', '酸棗']]},
-    {n: 'Battle of Red Cliffs', h: '赤壁之戰', y: '208 AD', ar: 'c', pool: {spear: 1.6, shield: 1.9, bandit: 2.4, boatman: 1.9, xbow: 1.5, fire: 1.1, cook: .6, runner: .6, carp: 2.4, rider: 1.4, archer: 2, mystic: 1.4, ram: 1.2, cata: 1.4}, cap: 'admiral', elite: ['xiahou', 'caoren', 'xuhuang', 'zhanghe'], boss: ['caocao'], by: [['xuchu', 'xuhuang', 'xiahou'], [1]], maps: ['fleet', 'crossing'], last: 'chained', towns: [['Changban Slope', '長坂坡'], ['Jiangling Docks', '江陵'], ['Wulin Shore', '烏林'], ['Huarong Trail', '華容道']],
+    {n: 'Battle of Red Cliffs', h: '赤壁之戰', y: '208 AD', ar: 'c', pool: {spear: 1.6, shield: 1.9, bandit: 2.4, boatman: 1.9, xbow: 1.5, fire: 1.1, cook: .6, runner: .6, carp: 1.4, rider: 1.4, archer: 2, mystic: 1.4, ram: 1.2, cata: 1.4}, cap: 'admiral', elite: ['xiahou', 'caoren', 'xuhuang', 'zhanghe'], boss: ['caocao'], by: [['xuchu', 'xuhuang', 'xiahou'], [1]], maps: ['fleet', 'crossing'], last: 'chained', towns: [['Changban Slope', '長坂坡'], ['Jiangling Docks', '江陵'], ['Wulin Shore', '烏林'], ['Huarong Trail', '華容道']],
       vs: {caocao: {elite: ['zhoutai', 'lumeng', 'taishi'], boss: ['zhouyu'], by: [['huang', 'zhoutai', 'taishi'], [1]], last: 'fleet'}}},
-    {n: 'Tong Pass', h: '潼關', y: '211 AD', ar: 'i', vet: .25, pool: {rider: 2.8, harcher: 1.6, qiang: 1.5, spear: 1.7, shield: 1.2, xbow: 1.1, archer: 1.2, axeman: .8, ram: 1.1, cata: .8, drummer: .4}, cap: 'chieftain', elite: ['hansui', 'caoren'], boss: ['machao', 'hansui'], maps: ['ice', 'fort'], last: 'ice', towns: [['Wei River', '渭水'], ['Puban Ford', '蒲阪'], ['Huayin', '華陰'], ['Tong Pass', '潼關']],
+    {n: 'Tong Pass', h: '潼關', y: '211 AD', ar: 'i', vet: .2, pool: {rider: 2.2, harcher: 1.6, qiang: 1.5, spear: 2, shield: 1.2, xbow: 1.1, archer: 1.2, axeman: .8, ram: 1.1, cata: .8, drummer: .4}, cap: 'chieftain', elite: ['hansui', 'caoren'], boss: ['machao', 'hansui'], maps: ['ice', 'fort'], last: 'ice', towns: [['Wei River', '渭水'], ['Puban Ford', '蒲阪'], ['Huayin', '華陰'], ['Tong Pass', '潼關']],
       vs: {caocao: {elite: ['hansui', 'pangde']}}},
-    {n: 'The Road to Shu', h: '入蜀', y: '211 AD', ar: 's', vet: .45, pool: {spear: 1.7, shield: 2, xbow: 1.8, archer: 2, axeman: .9, runner: .5, rider: 1, qiang: .8, ram: 1.2, cart: .9}, cap: 'keeper', elite: ['yanyan', 'huang'], boss: ['zhangren'], maps: ['sky', 'bridges'], last: 'sky', towns: [['Jiameng Pass', '葭萌關'], ['Fallen Phoenix Slope', '落鳳坡'], ['Golden Goose Bridge', '金雁橋'], ['Luocheng', '雒城']],
+    {n: 'The Road to Shu', h: '入蜀', y: '211 AD', ar: 's', vet: .3, pool: {spear: 1.7, shield: 2, xbow: 1.8, archer: 2, axeman: .9, runner: .5, rider: 1, qiang: .8, ram: 1.2, cart: .9}, cap: 'keeper', elite: ['yanyan', 'huang'], boss: ['zhangren'], maps: ['sky', 'bridges'], last: 'sky', towns: [['Jiameng Pass', '葭萌關'], ['Fallen Phoenix Slope', '落鳳坡'], ['Golden Goose Bridge', '金雁橋'], ['Luocheng', '雒城']],
       vs: {liubei: {elite: ['yanyan', 'zhanghe']}}},
-    {n: 'Yiling', h: '夷陵', y: '222 AD', ar: 'w', vet: .6, k: 1.15, pool: {spear: 1.7, shield: 1.7, xbow: 1.4, fire: 1.4, mystic: 1.7, archer: 1.1, rider: 1.5, shade: .8, cata: 1.2, cart: .9}, cap: 'marshal', elite: ['yueying', 'jiangwei'], boss: ['zhuge', 'liubei'], maps: ['wheel', 'twin'], last: 'wheel', towns: [['Yiling', '夷陵'], ['Zigui', '秭歸'], ['White Emperor City', '白帝城'], ['Fish Belly Shore', '魚腹浦']],
+    {n: 'Yiling', h: '夷陵', y: '222 AD', ar: 'w', vet: .4, pool: {spear: 1.7, shield: 1.7, xbow: 1.4, fire: 1.4, mystic: 1.7, archer: 1.1, rider: 1.5, shade: .8, cata: 1.2, cart: .9}, cap: 'marshal', elite: ['yueying', 'jiangwei'], boss: ['zhuge', 'liubei'], maps: ['wheel', 'twin'], last: 'wheel', towns: [['Yiling', '夷陵'], ['Zigui', '秭歸'], ['White Emperor City', '白帝城'], ['Fish Belly Shore', '魚腹浦']],
       vs: {liubei: {elite: ['zhoutai', 'shang'], boss: ['luxun', 'sunquan']}}},
   ];
-  /* A run is four campaigns long. Twice you choose where to march: after Hulao Gate, and once more after that. leg: which of the four it is,
-     road: the campaigns so far. Runs that were saved before there was a choice went through the first three in order */
-  const FORK = {2: [2, 3], 3: [4, 5]}, LEGS = 4, legOf = q => q.leg === undefined ? [0, 1, 2, 2, 3, 3][q.act] : q.leg;
+  /* Every campaign is an act of its own, a run of four battles with a fresh legion, and winning one opens the next. leg is how hard an act
+     is: the first one 0, Hulao Gate 1, Red Cliffs and Tong Pass 2, the road to Shu and Yiling 3. Runs saved while a run still went through
+     four campaigns (FORK, LEGS) carry on as an act of the campaign they had reached */
+  const TIER = [0, 1, 2, 2, 3, 3], FORK = {2: [2, 3], 3: [4, 5]}, LEGS = 4, legOf = q => q.leg === undefined ? TIER[q.act] : q.leg;
   /* a campaign as this lord finds it. Nobody stands on both sides: whoever marches with you never leads the enemy */
   const front = (run, act) => Object.assign({}, ACTS[act], (ACTS[act].vs || {})[run.lord]), mine = (run, k) => run.legion.some(m => m.k === k), leader = (run, L) => L.find(k => !mine(run, k)) || L[L.length - 1];
   const bossOf = (run, act) => leader(run, front(run, act).boss);
-  /* b enemy budget in chess points; d,z the enemy's look-ahead and sloppiness; aim most aimed shots per turn; vet: how many times as many veterans */
+  /* The four battles of an act, for each leg. b enemy budget in chess points; n most soldiers he fields at once besides his leader, kinds of
+     how many different sorts; d,z the enemy's look-ahead and sloppiness; aim most aimed shots per turn; vet: how many times as many veterans.
+     Working memory holds about four things at once, and a fighter with a skill is more than one thing, so a side fields 4 to 7 soldiers
+     of 3 or 4 kinds, never 20: later acts are harder because the enemy plays better and is better armed, not because there are more of him */
   const STAGES = [
-    [{b: 5, d: 1, z: 1.5, aim: 0, one: 1}, {b: 11, d: 1, z: 1.1, aim: 1}, {b: 13, d: 1, z: .8, aim: 1, boss: 1}],
-    [{b: 19, d: 2, z: .8, aim: 1}, {b: 26, d: 2, z: .6, aim: 1}, {b: 22, d: 2, z: .55, aim: 1, boss: 1}],
-    [{b: 28, d: 2, z: .45, aim: 2}, {b: 42, d: 2, z: .35, aim: 2}, {b: 36, d: 2, z: .3, aim: 2, boss: 1}],
-    [{b: 44, d: 2, z: .3, aim: 2}, {b: 50, d: 2, z: .25, aim: 2}, {b: 52, d: 2, z: .2, aim: 3, vet: 1.5, boss: 1}],
+    [{b: 5, n: 5, kinds: 3, d: 1, z: 1.5, aim: 0, one: 1}, {b: 8, n: 5, kinds: 3, d: 1, z: 1.2, aim: 1}, {b: 10, n: 6, kinds: 3, d: 1, z: 1, aim: 1}, {b: 9, n: 5, kinds: 3, d: 1, z: .8, aim: 1, boss: 1}],
+    [{b: 10, n: 5, kinds: 3, d: 2, z: .9, aim: 1}, {b: 13, n: 6, kinds: 4, d: 2, z: .7, aim: 1}, {b: 15, n: 6, kinds: 4, d: 2, z: .6, aim: 1}, {b: 13, n: 5, kinds: 4, d: 2, z: .55, aim: 1, boss: 1}],
+    [{b: 12, n: 5, kinds: 3, d: 2, z: .5, aim: 1}, {b: 15, n: 6, kinds: 4, d: 2, z: .45, aim: 2}, {b: 17, n: 7, kinds: 4, d: 2, z: .35, aim: 2}, {b: 13, n: 6, kinds: 4, d: 2, z: .3, aim: 2, boss: 1}],
+    [{b: 14, n: 6, kinds: 3, d: 2, z: .3, aim: 1}, {b: 16, n: 6, kinds: 4, d: 2, z: .25, aim: 2}, {b: 19, n: 7, kinds: 4, d: 2, z: .2, aim: 2}, {b: 17, n: 6, kinds: 4, d: 2, z: .2, aim: 2, boss: 1}],
   ];
+  /* what you start an act with besides your lord's men: merit to spend in the camp before the first battle of every act but the first */
+  const MERIT0 = [4, 10, 15, 15, 20, 20];
   /* who leads an elite battle: one of the famous generals of this campaign, unless all of them march with you */
   const eliteOf = (run, node) => { const A = front(run, node.act), L = A.elite.filter(k => !mine(run, k)); return L.length ? L[Math.abs(node.seed | 0) % L.length] : A.cap; };
-  const DIFF = [{n: 'Recruit', b: .8, z: 1.6, m: 1.2, vet: .5, x2: [0, 0, 3, 3]}, {n: 'Captain', b: 1.15, z: .8, m: .95, vet: 1, x2: [0, 3, 2, 2], last: 2}, {n: 'Warlord', b: 2.2, z: .15, m: .65, vet: 1.6, deep: 1, x2: [2, 2, 1, 1], xb: 2}];
+  /* x2: every how many turns the enemy gives two orders, by leg. Now that every order can be a skill, a second one is worth a lot */
+  const DIFF = [{n: 'Recruit', b: .8, z: 1.6, m: 1.2, vet: .5, x2: [0, 0, 0, 4]}, {n: 'Captain', b: 1.15, z: .8, m: .95, vet: 1, x2: [0, 4, 3, 3], last: 3}, {n: 'Warlord', b: 2.2, z: .15, m: .65, vet: 1.6, deep: 1, x2: [3, 3, 2, 2], xb: 2}];
 
   /* ============================================================================
      BATTLEFIELDS. Every board is grown from its seed: the size comes from how far the campaign has
      got, then an outline is cut, then features are scattered on it. Whatever is placed on one side is
      placed on the other as well, turned half way round, so nobody gets the better ground.
      ============================================================================ */
-  /* columns and rows for battles 1 to 12 */
-  const SIZE = [[5, 7], [6, 7], [6, 8], [7, 8], [7, 9], [8, 9], [8, 10], [9, 10], [9, 11], [9, 10], [9, 11], [9, 11]];
+  /* columns and rows for the four battles of an act, by leg. Never wider than 7: every square in sight, and every fighter a few moves from a fight */
+  const SIZE = [[[5, 7], [6, 7], [6, 8], [6, 8]], [[6, 8], [7, 8], [7, 8], [7, 9]], [[7, 8], [7, 9], [7, 9], [7, 9]], [[7, 9], [7, 9], [7, 10], [7, 9]]];
   function sizeOf(node) {
-    const n = legOf(node) * 3 + node.i, [w, h] = SIZE[n], q = {rng: (node.seed ^ 0x51ed) | 0}; if (!n || node.kind === 'boss') return [w, h];
+    const leg = legOf(node), [w, h] = SIZE[leg][Math.min(node.i, 3)], q = {rng: (node.seed ^ 0x51ed) | 0}; if ((!leg && !node.i) || node.kind === 'boss') return [w, h];
     /* a square more or less, so that two battles of the same stage differ in shape too */
-    const a = rand(q), b = rand(q), W = Math.min(9, Math.max(5, w + (a < .2 ? -1 : a > .8 && w < 9 ? 1 : 0))), H = Math.max(W, h + (b < .25 ? -1 : b > .75 ? 1 : 0)); return [W, H];
+    const a = rand(q), b = rand(q), W = Math.min(7, Math.max(5, w + (a < .2 ? -1 : a > .8 && w < 7 ? 1 : 0))), H = Math.min(10, Math.max(W + 1, h + (b < .25 ? -1 : b > .75 ? 1 : 0))); return [W, H];
   }
   function ground(S, kind, first) {
     const {w, h} = S, r = n => rand(S) * n | 0, ch = p => rand(S) < p, mid = h >> 1, c = w >> 1, m = w - 1 - c, back = (x, y) => (h - 1 - y) * w + w - 1 - x, get = (x, y) => S.ter[y * w + x], clear = (x, y) => (y < 2 || y > h - 3) && (x === c || x === m);
@@ -1661,8 +1706,10 @@ const RULES = (() => {
   /* maps by name: open river, or land */
   const OPEN = {fleet: 1, raid: 1, chained: 1}, WILD = {ice: 1, fort: 1, sky: 1, bridges: 1, wheel: 1, twin: 1};
   /* turn a budget of chess points into an army. late: when there is more money than room, he hires better people */
-  function army(S, pool, b, maxN, late) {
-    const a = [], ks = Object.keys(pool); let pts = b, big = 0, shooters = 0;
+  function army(S, pool, b, maxN, late, kinds) {
+    const a = [], all = Object.keys(pool); let pts = b, big = 0, shooters = 0, ks = all;
+    /* only a few sorts of soldier: the same skill twice is learnt once. One of them always cheap enough to fill the ranks */
+    if (kinds && all.length > kinds) { const left = all.slice(); ks = []; while (ks.length < kinds && left.length) { let q = rand(S) * left.reduce((n, k) => n + pool[k], 0), i = 0; for (; i < left.length - 1; i++) { q -= pool[left[i]]; if (q <= 0) break; } ks.push(left.splice(i, 1)[0]); } if (!ks.some(k => VAL[UNITS[k].c] < 2)) { const p = all.filter(k => VAL[UNITS[k].c] < 2); if (p.length) ks[ks.length - 1] = pickR(S, p); } }
     while (pts >= 1 && a.length < maxN) {
       const c = ks.filter(k => VAL[UNITS[k].c] <= pts && (UNITS[k].c !== 'R' || big < (late && b > 40 ? 4 : b > 18 ? 2 : 1)) && (!shoots(k) || shooters < (b > 18 ? 3 : b > 10 ? 2 : 1)));
       if (!c.length) break; const rich = late && pts / (maxN - a.length) > 2.3, like = k => pool[k] * (a.includes(k) ? .55 : 1) * (rich && UNITS[k].c === 'P' ? .4 : 1); let t = 0; for (const k of c) t += like(k); let q = rand(S) * t, k = c[0]; for (const n of c) { q -= like(n); if (q <= 0) { k = n; break; } }
@@ -1687,7 +1734,7 @@ const RULES = (() => {
     const leg = legOf(node), A = front(run, node.act), camp = run.legion.map(m => m.k);
     for (let tries = 0; tries < 80; tries++) {
       const G = STAGES[leg][node.i], D = DIFF[run.diff === undefined ? 1 : run.diff], [bw, bh] = node.map === 'twin' ? [9, 11] : sizeOf(node).map((n, i) => node.map !== 'wheel' || n % 2 ? n : n > 8 + i ? n - 1 : n + 1), S = mk(bw, bh, (node.seed + tries * 7919) | 0);
-      S.act = node.act; S.leg = leg; S.camp = camp; S.stage = node.i; S.kind = node.kind; S.map = node.map; S.tre = run.tre; S.works = run.works; S.maxAim = G.aim; S.x2 = node.kind === 'boss' ? D.xb || (leg > 2 && D.last) || 0 : D.x2[leg]; S.ai = {d: G.d, z: G.z * D.z}; if (run.diff === 0) S.ai.d = 1; if (D.deep) { S.ai.d = 2; S.maxAim = G.aim + 1; }
+      S.act = node.act; S.leg = leg; S.camp = camp; S.foeSk = 1; S.stage = node.i; S.kind = node.kind; S.map = node.map; S.tre = run.tre; S.works = run.works; S.maxAim = G.aim; S.x2 = node.kind === 'boss' ? D.xb || (leg > 2 && D.last) || 0 : D.x2[leg]; S.ai = {d: G.d, z: G.z * D.z}; if (run.diff === 0) S.ai.d = 1; if (D.deep) { S.ai.d = 2; S.maxAim = G.aim + 1; }
       S.morale = Math.min(S.mMax - 1, (run.tre.drum ? 5 : 0) + (run.works.drums || 0) * 3);
       if (OPEN[node.map]) fleet(S, node.map, node.i); else { ground(S, node.map, G.one); if (WILD[node.map]) wilds(S, node.map); if (!linked(S)) continue; }
       if (S.fleet && (!S.ships.some(q => q.s === 0 && q.t !== 'zou') || !S.ships.some(q => q.s === 1))) continue;
@@ -1696,15 +1743,15 @@ const RULES = (() => {
       let b = G.b * D.b * (A.k || 1), k = node.kind; const late = node.act > 2; const chief = (u, o) => S.fleet ? seat(S, u, [0], o) : put(S, u, 1, S.w >> 1, 0, Object.assign(foeOpts(S, u), o));
       if (k === 'boss') {
         S.boss = leader(run, A.boss); S.goal = {t: 'mate'}; /* Zhou Yu keeps the way a bishop moves, as he always has */ if (!chief(S.boss, Object.assign({lead: 1, lives: 2}, node.act > 2 && {c: 'K'}))) continue; if (A.by) seat(S, leader(run, A.by[0]), A.by[1], A.by[2]);
-        for (const q of army(S, A.pool, b, S.w * 2, late)) seat(S, q, UNITS[q].c === 'P' ? [2, 1, 0] : [1, 0, 2]);
+        for (const q of army(S, A.pool, b, G.n, late, G.kinds)) seat(S, q, UNITS[q].c === 'P' ? [2, 1, 0] : [1, 0, 2]);
       } else if (k === 'hold') {
-        S.goal = {t: 'hold', n: 6 + Math.min(2, leg)}; for (const q of army(S, A.pool, Math.max(2, b * .5), S.w)) seat(S, q, [0, 1]);
-        const rest = army(S, A.pool, b * .75 + 1, 12); let t = 2; while (rest.length) { S.waves.push({t, k: rest.splice(0, S.fleet ? 3 : rest.length > 4 ? 2 : 1 + (rand(S) * 2 | 0))}); t += 2; if (t > S.goal.n - 1) break; }
-      } else if (k === 'rout') { /* on ice, planks and wheels the last few are hard to catch, so there are fewer of them */ S.goal = {t: 'rout'}; for (const q of army(S, A.pool, b * (WILD[node.map] ? .7 : 1.05), S.w * 2)) seat(S, q, UNITS[q].c === 'P' ? [1, 2, 0] : [0, 1, 2]); }
+        S.goal = {t: 'hold', n: 6 + Math.min(2, leg)}; for (const q of army(S, A.pool, Math.max(2, b * .5), Math.ceil(G.n * .6), 0, G.kinds)) seat(S, q, [0, 1]);
+        const rest = army(S, A.pool, b * .75 + 1, G.n, 0, G.kinds); let t = 2; while (rest.length) { S.waves.push({t, k: rest.splice(0, S.fleet ? 3 : rest.length > 4 ? 2 : 1 + (rand(S) * 2 | 0))}); t += 2; if (t > S.goal.n - 1) break; }
+      } else if (k === 'rout') { /* on ice, planks and wheels the last few are hard to catch, so there are fewer of them */ S.goal = {t: 'rout'}; for (const q of army(S, A.pool, b * (WILD[node.map] ? .7 : 1.05), G.n, 0, G.kinds)) seat(S, q, UNITS[q].c === 'P' ? [1, 2, 0] : [0, 1, 2]); }
       else {
         S.goal = {t: 'mate'}; const el = k === 'elite', who = el ? eliteOf(run, node) : A.cap, P = (el && node.act !== 2 && PLOT[who]) || {}; if (!chief(who, Object.assign({lead: 1, c: P.own ? UNITS[who].c : 'K'}, P.lives && {lives: P.lives}, el ? {sh: 1} : {}))) continue; if (el) b *= 1.2;
         if (G.one) for (const q of ['spear', 'archer', run.lord === 'jiao' ? 'shield' : 'zealot', 'spear', 'spear'].slice(0, run.diff === 0 ? 4 : 5)) seat(S, q, UNITS[q].c === 'P' ? [1] : [0]);
-        else for (const q of army(S, A.pool, b, S.w * 2 - 1, late)) seat(S, q, UNITS[q].c === 'P' ? [1, 2, 0] : [0, 1, 2]);
+        else for (const q of army(S, A.pool, b, G.n, late, G.kinds)) seat(S, q, UNITS[q].c === 'P' ? [1, 2, 0] : [0, 1, 2]);
       }
       /* veterans: the further the war has come, the more of his men have a shield */ if (A.vet) { const L = S.us.filter(u => u.s && !u.lead && !u.lives && !u.sh && u.c !== 'T'); for (let n = Math.round(L.length * Math.min(1, A.vet * D.vet * (G.vet || 1))); n > 0 && L.length; n--) L.splice(rand(S) * L.length | 0, 1)[0].sh = 1; }
       { const P = k === 'elite' && planOf(S); if (P && P.start) P.start(S); }
@@ -1728,8 +1775,9 @@ const RULES = (() => {
     throw new Error('no fair board for ' + JSON.stringify(node));
   }
   function linked(S) { const s = S.w * (S.h - 1) + (S.w >> 1), q = [s], v = new Set(q); while (q.length) { const c = q.pop(), x = c % S.w, y = c / S.w | 0; for (const [dx, dy] of ORTH) { const a = x + dx, b = y + dy; if (inb(S, a, b) && !SOLID[S.ter[ix(S, a, b)]] && !v.has(ix(S, a, b))) { v.add(ix(S, a, b)); q.push(ix(S, a, b)); } } } let n = 0; for (const t of S.ter) if (!SOLID[t] && t !== T.DECK) n++; const got = [...v].filter(i => S.ter[i] !== T.DECK).length; return got >= n - 1 && v.has(S.w >> 1); }
-  const slotsOf = run => 4 + (run.works.drill || 0) + (run.tre.oxen ? 1 : 0);
-  const capOf = run => 7 + (run.works.barracks || 0) * 2;
+  /* 4 fighters on the board besides your lord, 6 at most; 8 in the legion at most */
+  const slotsOf = run => Math.min(6, 4 + (run.works.drill || 0) + (run.tre.oxen ? 1 : 0));
+  const capOf = run => 6 + (run.works.barracks || 0);
 
   /* ---------- the run ---------- */
   const START = {
@@ -1738,10 +1786,17 @@ const RULES = (() => {
     sunquan: ['sunquan', 'spear', 'archer', 'harcher', 'scholar'],
     jiao: ['jiao', 'zealot', 'zealot', 'zealot', 'mystic', 'spear'],
   };
-  function newRun(lord, seed, diff) {
-    const run = {v: 1, lord, seed: seed | 0, rng: seed | 0, diff: diff === undefined ? 1 : diff, act: 0, leg: 0, road: [0], i: 0, merit: 4, legion: [], tre: {}, works: {}, nid: 1, kills: 0, battles: 0, takebacks: [6, 3, 1][diff === undefined ? 1 : diff], rally: 1, shop: null, roll: 0, offers: null, dead: []};
+  function newRun(lord, seed, diff, act) {
+    act = act || 0; const run = {v: 2, one: 1, lord, seed: seed | 0, rng: seed | 0, diff: diff === undefined ? 1 : diff, act, leg: TIER[act], road: [act], i: 0, merit: MERIT0[act], legion: [], tre: {}, works: {}, nid: 1, kills: 0, battles: 0, takebacks: [6, 3, 1][diff === undefined ? 1 : diff], rally: 1, shop: null, roll: 0, offers: null, dead: []};
     for (const k of START[lord]) addUnit(run, k); return run;
   }
+  /* a run saved before the acts: it carries on as an act of the campaign it had reached, with the legion it has */
+  function oneAct(run) {
+    if (run.one) return run; run.one = 1; run.v = 2; if (!run.road) { run.road = [...Array(run.act + 1).keys()]; } run.turn = '';
+    /* a campaign had three battles, the boss third; an act has four, the boss fourth. Whoever was before his boss still is */
+    if (!run.fork) { run.leg = TIER[run.act]; if (run.i === 2) run.i = 3; if (run.node) { run.node.leg = run.leg; if (run.node.i === 2) run.node.i = 3; } } return run;
+  }
+  const stagesOf = run => STAGES[legOf(run)].length;
   function addUnit(run, k, tr) { const m = {id: run.nid++, k, lv: 1, tr: tr ? [tr] : [], hurt: 0, kn: 0}; run.legion.push(m); return m; }
   function routes(run) {
     const leg = legOf(run), A = front(run, run.act), i = run.i, G = STAGES[leg][i], wild = WILD[A.maps[0]]; const nd = (kind) => ({act: run.act, leg, i, kind, map: pickR(run, A.maps), seed: rand(run) * 1e9 | 0, town: rand(run) * A.towns.length | 0});
@@ -1796,18 +1851,15 @@ const RULES = (() => {
     R.flawless = !S.lost.length; R.bonus = 4 + (S.leg === undefined ? S.act : S.leg) * 2 + (R.flawless ? 2 : 0) + (S.kind === 'elite' ? 4 : 0) + (S.kind === 'boss' ? 6 : 0);
     const D = DIFF[run.diff]; R.merit = Math.round(R.merit * D.m); run.merit += R.merit + R.bonus; run.kills += S.kills; run.battles++; run.roll = 0; run.freeRoll = run.works.market || 0;
     R.treasure = S.kind === 'elite' || S.kind === 'boss';
-    run.i++; if (run.i > 2) {
-      const leg = legOf(run) + 1; run.i = 0; R.actDone = 1; run.rally = Math.min(2, run.rally + 1); run.takebacks = Math.min(5, run.takebacks + 2); if (leg >= LEGS) { R.won = 1; return R; }
-      /* Lu Bu serves whoever wins */ run.turn = run.act === 1 && !mine(run, 'lubu') ? 'lubu' : ''; if (!run.road) { run.road = [...Array(run.act + 1).keys()]; run.leg = run.act; } if (FORK[leg]) { run.fork = FORK[leg].slice(); R.fork = 1; } else take(run, run.act + 1);
-    } else if (run.i > 0) run.turn = '';
+    /* the last battle of the act: it is won */ run.i++; if (run.i >= stagesOf(run)) { R.actDone = 1; R.won = 1; return R; }
     return R;
   }
-  /* onto the road to another campaign */
-  function take(run, act) { run.road.push(act); run.act = act; run.leg = run.road.length - 1; run.i = 0; run.fork = run.shop = run.routes = null; }
+  /* onto the road to another campaign: only runs from before the acts still come to a crossroads */
+  function take(run, act) { run.road.push(act); run.act = act; run.leg = TIER[act]; run.i = 0; run.fork = run.shop = run.routes = null; run.one = 1; }
   return {holds, dawn, AREAS, roster, eliteOf, bossOf, front, legOf, take, FORK, LEGS, PLOT, HEIR, plotIn, REACH, skId, pitAt, forced, oxen, treads, frontRow, stirs, addWheel, onWheel, wheelAt, arrows, crank, turnings, turned, spin, RIM, HULLS, swims, wat, inWater, shipAt, aboard, decks, steer, heading, headings, ahead, launch, sail, autoSail, lane, zone, promotes, soak, tread,
     VAL, CNAME, RARITY, ORTH, DIAG, ALL8, LEAP, T, SOLID, UNITS, TRAITS, TREASURES, WORKS, SKILLS, ULTS, ACTS, STAGES, DIFF, AIM, START,
-    clone, at, byId, open, empty, kd, lordOf, has, inCover, rand, gridOf, gen, moves, due, threats, inCheck, act, legal, allActions, mated, foeMated, think, foeTurn, endFoe, roundEnd, endHalf, fallen, foeOpts, outline, dilu, diluSpots, preview, forecast, foeOrders, skillOf, skillTargets, ultTargets, depSpots, cdOf, mk, put, inb,
-    battle, sizeOf, SIZE, OPEN, WILD, newRun, addUnit, routes, rollShop, rerollCost, buy, sellPrice, healCost, offerWorks, applyWork, lessons, teach, offerTreasures, settle, slotsOf, capOf};
+    clone, at, byId, open, empty, kd, lordOf, has, inCover, rand, gridOf, gen, moves, due, threats, menaces, armed, ownSk, skillActs, inCheck, act, legal, allActions, mated, foeMated, think, foeTurn, endFoe, roundEnd, endHalf, fallen, foeOpts, outline, dilu, diluSpots, preview, forecast, foeOrders, skillOf, skillTargets, ultTargets, depSpots, cdOf, mk, put, inb,
+    battle, sizeOf, SIZE, OPEN, WILD, TIER, MERIT0, oneAct, stagesOf, newRun, addUnit, routes, rollShop, rerollCost, buy, sellPrice, healCost, offerWorks, applyWork, lessons, teach, offerTreasures, settle, slotsOf, capOf};
 })();
 </script>
 <script>
@@ -4533,7 +4585,7 @@ const DEMO = (() => {
   const mv = (x, y, o) => Object.assign({t: 'mv', x, y}, o), turn = {t: 'turn', gap: .3}, /* tap one, then the other */ two = (x, y, X, Y) => S => ({t: 'sk', x, y, p: RULES.at(S, X, Y).i}), D = {
     /* pawns. A second demo, with a 2 at the end, shows the same skill from its other side */
     thrust: {us: [M('spear', 2, 4, me), F('rider', 2, 1), F('spear', 4, 1)], do: [sk(2, 2)]},
-    thrust2: {us: [M('spear', 2, 4, me), F('spear', 2, 3), F('archer', 2, 2), F('shield', 2, 1)], do: [sk(2, 2)]},
+    thrust2: {us: [M('spear', 2, 4, me), F('archer', 2, 2), F('spear', 3, 1)], do: [sk(2, 3)]},
     bash: {us: [M('shield', 2, 4, me), F('ram', 2, 2), F('spear', 4, 1)], do: [sk(2, 2)]},
     bash2: {us: [M('shield', 2, 3, me), F('ram', 2, 1), F('spear', 2, 0), F('spear', 4, 1)], do: [sk(2, 1)]},
     blaze: {us: [M('zealot', 2, 4, me), F('spear', 1, 1), F('ram', 2, 1), F('shield', 3, 1), F('spear', 3, 3)], do: [sk(2, 2)]},
@@ -4636,7 +4688,7 @@ const DEMO = (() => {
 /* The boards. us: [fighter, x, y, extras], M yours, F theirs. turns: how many you get. say: the coach's line, or a
    function of what the hand is pointing at right now: unit, move, skill, aim, ult, strike, tray, drop, wait.
    win: when it is solved (all enemies gone, unless it says otherwise). foe: what the enemy does; without it he stands still.
-   plan: [who in us, kind of mark, where], what an enemy leader does next, omen: which way he turns the wheel. each: every turn has to capture somebody, or it cannot be done. round: judged only after the enemy has answered. show: which buttons are there. aim: [who in us, x, y], a shot already in the air */
+   foe: 'skills', the enemy moves and uses his skills. plan: [who in us, kind of mark, where], what an enemy leader does next, omen: which way he turns the wheel. each: every turn has to capture somebody, or it cannot be done. round: judged only after the enemy has answered. show: which buttons are there. aim: [who in us, x, y], a shot already in the air */
 const LESSONS = (() => {
   const M = (k, x, y, o) => [k, 0, x, y, o], F = (k, x, y, o) => [k, 1, x, y, o], S0 = {nosk: 1}, L0 = {lead: 1, nosk: 1}, my = (S, k) => S.us.find(u => !u.s && (!k || u.k === k)), foe = S => S.us.filter(u => u.s);
   const T = RULES.T, TOUCH = typeof matchMedia === 'undefined' || !matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -4650,16 +4702,18 @@ const LESSONS = (() => {
       {us: [M('shang', 0, 4, S0), F('archer', 0, 0, S0), F('spear', 4, 0, S0), F('rider', 4, 4, S0), F('zealot', 2, 2, S0)], turns: 4, each: 1, say: 'Queen: any way, any distance. Take all 4!'},
     ]},
     {n: 'SKILLS', h: '絕技', act: 0, show: 'skill', boards: [
-      {us: [M('spear', 2, 4), F('spear', 2, 3, S0), F('zealot', 2, 2, S0), F('spear', 2, 1, S0)], turns: 1, slow: 1, oops: 'Aim at the far square: one thrust takes all 3.',
-        say: at => at === 'unit' ? 'Blocked? Every fighter has a skill. Tap him.' : at === 'skill' ? 'Now press his skill!' : TOUCH ? 'Hold the far square to look. Let go to strike!' : 'Point at the far square to look. Click to strike!'},
-      {us: [M('rider', 0, 4), M('spear', 4, 4), F('archer', 2, 2, S0), F('spear', 4, 3, S0), F('zealot', 4, 2, S0), F('spear', 0, 1, S0)], turns: 1, oops: 'A plain move ends your turn. Skills first!',
-        say: (at, S) => foe(S).length > 3 ? 'RUSH: capture with a skill and your turn goes on. Take all 4!' : foe(S).length > 1 ? 'Still your turn! Who else has a skill?' : 'Finish it with a plain move.'},
+      {us: [M('spear', 2, 4), F('zealot', 2, 1, S0)], turns: 1, slow: 1, oops: 'A plain step ends your turn. Use his skill!',
+        say: at => at === 'unit' ? 'A pawn never strikes straight ahead. His skill does. Tap him.' : at === 'skill' ? 'Now press his skill!' : TOUCH ? 'Hold the square in front of the enemy. Let go to charge!' : 'Point at the square in front of the enemy. Click to charge!'},
+      {us: [M('rider', 0, 4), M('spear', 4, 4), F('archer', 2, 2, S0), F('zealot', 4, 1, S0), F('spear', 0, 1, S0)], turns: 1, oops: 'A plain move ends your turn. Skills first!',
+        say: (at, S) => foe(S).length > 2 ? 'RUSH: capture with a skill and your turn goes on. Take all 3!' : foe(S).length > 1 ? 'Still your turn! Who else has a skill?' : 'Finish it with a plain move.'},
       {us: [M('shield', 2, 4), F('brute', 2, 2, S0), F('spear', 3, 1, S0)], ter: [[2, 1, T.ROCK]], turns: 1, oops: 'Use his skill first: it is FREE.',
         say: (at, S) => foe(S).length > 1 ? 'FREE skills cost no turn. Shove him into the rock!' : 'Crushed! And it is still your turn.'},
     ]},
     {n: 'DANGER', h: '危機', act: 0, boards: [
       {us: [M('cart', 2, 3, S0), F('archer', 0, 1, S0), F('ram', 4, 0, S0), F('rider', 0, 2, S0)], turns: 1, round: 1, foe: 'greedy', win: S => !!my(S), slow: 1, oops: 'Red corner: he gets captured there.',
         say: at => at === 'unit' ? 'Red ! means he is under attack. Tap him.' : 'Red corners are traps. Pick a clean dot!'},
+      {us: [M('cart', 2, 3, S0), F('spear', 2, 0)], turns: 1, round: 1, foe: 'skills', win: S => !!my(S, 'cart'), slow: 1, oops: 'Speared! A red diamond means his skill is ready.',
+        say: at => at === 'unit' ? 'Enemies have skills too. Red ! means his can reach you.' : 'Leave his lane, or strike him first!'},
       {us: [M('liubei', 2, 4, L0), M('archer', 4, 2, S0), M('cart', 0, 3, S0), F('ram', 2, 0, S0)], turns: 1, win: S => !RULES.inCheck(S, 0), say: 'Check! Step aside, block the way, or strike back.'},
     ]},
     {n: 'CHECKMATE', h: '將死', act: 0, boards: [
@@ -4724,7 +4778,7 @@ const LESSONS = (() => {
 /* the rules of a lesson, without any drawing, so that they can be tested */
 const DRILL = {
   make(L, B) {
-    const S = RULES.mk(L.w || 5, L.h_ || 5, 7); S.act = L.act; S.kind = 'tutorial'; S.stage = 0; S.maxAim = B.foe === 'shots' ? 1 : 0; S.still = 1; S.goal = {t: B.goal || 'demo'}; S.slots = 9; if (B.drum) S.morale = B.drum; else S.noDrum = 1;
+    const S = RULES.mk(L.w || 5, L.h_ || 5, 7); S.act = L.act; S.kind = 'tutorial'; S.stage = 0; S.maxAim = B.foe === 'shots' ? 1 : 0; S.still = 1; if (B.foe === 'skills') { S.foeSk = 1; S.still = 0; S.ai = {d: 1, z: 0}; } S.goal = {t: B.goal || 'demo'}; S.slots = 9; if (B.drum) S.morale = B.drum; else S.noDrum = 1;
     if (L.sea) { S.sea = S.fleet = 1; S.ter.fill(RULES.T.WATER); for (const q of B.ships) RULES.launch(S, ...q); } for (const [x, y, t] of B.ter || []) S.ter[y * S.w + x] = t;
     /* a whole board drawn in letters */ if (B.map) { const T = RULES.T, K = {'.': T.FLOOR, '#': T.ROCK, H: T.WALL, '~': T.WATER, '*': T.ICE, '=': T.LOOSE, x: T.VOID}; B.map.forEach((r, y) => [...r].forEach((c, x) => { S.ter[y * S.w + x] = K[c]; })); S.sea = /[*~]/.test(B.map.join('')) ? 1 : 0; S.loose = /=/.test(B.map.join('')) ? 1 : 0; } for (const [x, y] of B.wheel || []) RULES.addWheel(S, x, y);
     for (const [k, s, x, y, o] of B.us) RULES.put(S, k, s, x, y, Object.assign({mv: 1}, o)); for (const k of B.res || []) S.res.push({i: S.nid++, k, s: 0, c: RULES.UNITS[k].c, x: -1, y: -1, cd: 0, st: 0, sh: 0, sht: 0, mv: 0, lv: 1, tr: [], fm: 0, ch: 0});
@@ -4736,7 +4790,7 @@ const DRILL = {
   /* your turn is over: ships sail, a trapped captain falls, the enemy answers and the clocks tick. Returns lists of events */
   close(B, S) {
     const L = [RULES.endHalf(S)]; if (S.over) return L; const k = RULES.foeMated(S); if (k) { const c = RULES.lordOf(S, 1); L[0] = L[0].filter(e => e.e !== 'check' && e.e !== 'panic'); L.push(RULES.act(S, {t: 'mv', u: k.i, x: c.x, y: c.y}).ev); return L; }
-    if (B.foe === 'shots') L.push(...RULES.foeTurn(S)); else if (B.foe === 'greedy') { const A = RULES.allActions(S, 1).filter(A => RULES.at(S, A.x, A.y)).sort((a, b) => RULES.VAL[RULES.at(S, b.x, b.y).c] - RULES.VAL[RULES.at(S, a.x, a.y).c])[0]; if (A) L.push(RULES.act(S, A).ev); }
+    if (B.foe === 'shots' || B.foe === 'skills') L.push(...RULES.foeTurn(S)); else if (B.foe === 'greedy') { const A = RULES.allActions(S, 1).filter(A => RULES.at(S, A.x, A.y)).sort((a, b) => RULES.VAL[RULES.at(S, b.x, b.y).c] - RULES.VAL[RULES.at(S, a.x, a.y).c])[0]; if (A) L.push(RULES.act(S, A).ev); }
     if (!S.over) L.push(RULES.roundEnd(S)); return L;
   },
   /* the first step of the shortest way to solve it from here, or null if there is none any more */
@@ -4847,7 +4901,7 @@ const SB = (() => {
   const pic = o => o.land ? dup(itemPic('s_' + o.land)) : o.ship ? dup(SNAP.ship(o.ship, ...SHIPS[o.ship], o.s)) : dup(SNAP.face(o.k, o.s, ...(o.s ? FOEC : MYC)));
 
   /* ---------- positions: ready-made ones, and one squeezed into a line of text ---------- */
-  function blank(w, h, act, sea) { const S = RULES.mk(w, h, 7); Object.assign(S, {act, stage: 0, kind: 'sandbox', maxAim: 2, slots: 99, goal: {t: 'free'}, ai: {d: 2, z: 0}, mor1: 0, lost1: []}); if (sea) { S.sea = S.fleet = 1; S.ter.fill(T.WATER); } return S; }
+  function blank(w, h, act, sea) { const S = RULES.mk(w, h, 7); Object.assign(S, {act, stage: 0, kind: 'sandbox', maxAim: 2, slots: 99, goal: {t: 'free'}, ai: {d: 2, z: 0}, mor1: 0, lost1: [], foeSk: 1}); if (sea) { S.sea = S.fleet = 1; S.ter.fill(T.WATER); } return S; }
   const enlist = (S, k, s, x, y, o) => RULES.put(S, k, s, x, y, Object.assign(s ? RULES.foeOpts(S, k) : {}, KU[k].c === 'K' && !RULES.lordOf(S, s) ? {lead: 1} : {}, KU[k].c === 'T' ? {nosk: 1} : {}, o));
   const READY = {
     /* chess as it has always been set up, except that everybody is somebody */
@@ -5124,8 +5178,9 @@ const ATLAS = (() => {
   const RIVERS = [[2, [101, 36], [103.8, 36.2], [105.6, 37.9], [106.9, 40.2], [110.6, 40.3], [111.2, 38.6], [110.5, 36.2], [110.3, 34.9], [113, 34.95], [115.2, 35.5], [117, 36.8], [119.2, 37.8]], [2, [101, 27.0], [104.6, 28.7], [106.6, 29.6], [108.4, 30.8], [110.4, 31.0], [112.2, 30.2], [113.2, 29.5], [114.4, 30.5], [116.2, 29.8], [118.4, 31.6], [120, 32.1], [122.2, 31.5]], [1, [107, 33.1], [109, 32.8], [111.4, 32.5], [112.4, 31.2], [114.3, 30.5]]];
   /* east, north, size, snow on top */
   const HILLS = [[102.6, 35.0, 1.2, 1], [104.2, 35.7, 1, 1], [102.5, 32.6, 1.25, 1], [105.9, 34.2, 1.1, 1], [107.4, 34.1, 1, 1], [102.7, 30.0, 1.15, 1], [107.6, 31.9, .85, 0], [108.6, 29.2, .9, 0], [106.0, 28.3, .9, 0], [103.4, 28.7, 1, 1], [112.2, 37.1, .8, 0], [113.4, 38.0, .8, 0], [112.0, 28.3, .8, 0], [117.0, 28.4, .8, 0], [117.4, 33.4, .7, 0]];
-  /* road: the campaigns so far, open: those to choose from as [campaign, face], on: the chosen one, col: the colour of your army */
-  return (road, open, on, col, W, H) => {
+  /* road: the campaigns so far, open: those to choose from as [campaign, face], on: the chosen one, col: the colour of your army.
+     o.pick: all six acts at once, joined in the order of the war; o.done: those won get a tick, o.lock: those still shut are grey */
+  return (road, open, on, col, W, H, o = {}) => {
     const d = 3, v = document.createElement('canvas'), c = v.getContext('2d'), X_ = l => (l - W0) / (W1 - W0) * W, Y_ = b => (N0 - b) / (N0 - N1) * H, K = Math.min(1, H / 190); v.width = W * d; v.height = H * d; v.className = 'atlas'; c.scale(d, d); c.lineJoin = c.lineCap = 'round';
     const soft = L => { c.beginPath(); L.forEach((p, i) => { const q = L[i + 1], x = X_(p[0]), y = Y_(p[1]); if (!i) c.moveTo(x, y); else if (q) c.quadraticCurveTo(x, y, (x + X_(q[0])) / 2, (y + Y_(q[1])) / 2); else c.lineTo(x, y); }); }, line = (w, k) => { c.lineWidth = w; c.strokeStyle = k; c.stroke(); }, land = () => { c.beginPath(); COAST.forEach((p, i) => i ? c.lineTo(X_(p[0]), Y_(p[1])) : c.moveTo(X_(p[0]), Y_(p[1]))); c.closePath(); };
     c.fillStyle = '#4aa2de'; c.fillRect(0, 0, W, H); for (const [a, b] of [[119.7, 38.6], [121.9, 34.7], [122.3, 33.2], [122.5, 28.7]]) { c.beginPath(); c.arc(X_(a), Y_(b) + 4, 5, Math.PI * 1.15, Math.PI * 1.85); line(2, '#8fd0f7'); }
@@ -5133,10 +5188,14 @@ const ATLAS = (() => {
     for (const [w, ...L] of RIVERS) { soft(L); line(w > 1 ? 7 : 5, BLK); line(w > 1 ? 3.6 : 2.2, '#4aa2de'); }
     for (const [a, b, s, n] of HILLS) { const x = X_(a), y = Y_(b), q = s * Math.max(.7, K); c.beginPath(); c.moveTo(x - 7 * q, y + 5 * q); c.lineTo(x, y - 8 * q); c.lineTo(x + 7 * q, y + 5 * q); c.closePath(); c.fillStyle = '#8b80a4'; c.fill(); line(2.4, BLK); if (n) { c.beginPath(); c.moveTo(x - 3 * q, y - 2.4 * q); c.lineTo(x, y - 8 * q); c.lineTo(x + 3 * q, y - 2.4 * q); c.closePath(); c.fillStyle = '#ffffff'; c.fill(); } }
     const P_ = a => [X_(AT[a][0]), Y_(AT[a][1])], leg = (a, b, k, dash) => { const [x0, y0] = P_(a), [x1, y1] = P_(b), s = x1 < x0 ? .13 : -.1; for (const [w, q] of [[9, BLK], [4.6, k]]) { c.setLineDash(dash ? [8, 8] : []); c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo((x0 + x1) / 2 + (y1 - y0) * s, (y0 + y1) / 2 - (x1 - x0) * s, x1, y1); line(w, q); } c.setLineDash([]); };
-    for (let i = 1; i < road.length; i++) leg(road[i - 1], road[i], col); const here = road[road.length - 1]; for (const [a] of open) if (a !== on) leg(here, a, on === undefined ? '#ffd23f' : '#a9a3c0', 1); if (on !== undefined) leg(here, on, '#ffd23f');
+    if (o.pick) for (let a = 0; a < 5; a++) { const d = o.done[a] && o.done[a + 1]; leg(a, a + 1, d ? col : '#a9a3c0', !d); }
+    else { for (let i = 1; i < road.length; i++) leg(road[i - 1], road[i], col); const here = road[road.length - 1]; for (const [a] of open) if (a !== on) leg(here, a, on === undefined ? '#ffd23f' : '#a9a3c0', 1); if (on !== undefined) leg(here, on, '#ffd23f'); }
     const name = (s, x, y, z, k, al) => { c.font = z + 'px ' + FONT; c.textAlign = al || 'center'; c.textBaseline = 'middle'; c.lineWidth = z * .36; c.strokeStyle = BLK; c.strokeText(s, x, y); c.fillStyle = k; c.fillText(s, x, y); };
     for (const a of road) { const [x, y] = P_(a); for (const [r, k] of [[9, BLK], [6.4, col]]) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = k; c.fill(); } c.beginPath(); c.moveTo(x - 3, y); c.lineTo(x - .7, y + 2.6); c.lineTo(x + 3.5, y - 2.6); line(2.4, '#ffffff'); name(AT[a][2], x + (a === 3 ? 0 : 12), y + (a === 3 ? -15 : 0), 11, '#d9ecff', a === 3 ? 'center' : 'left'); }
-    for (const [a, face, bg] of open) { const [x, y] = P_(a), r = 12 + 6 * K, sel = a === on; c.beginPath(); c.arc(x, y, r + 3.5, 0, TAU); c.fillStyle = BLK; c.fill(); c.save(); c.beginPath(); c.arc(x, y, r, 0, TAU); c.clip(); c.fillStyle = bg; c.fillRect(x - r, y - r, r * 2, r * 2); c.drawImage(face, x - r - 1, y - r, r * 2 + 2, r * 2 + 2); if (on !== undefined && !sel) { c.fillStyle = 'rgba(29,22,51,.45)'; c.fillRect(x - r, y - r, r * 2, r * 2); } c.restore(); c.beginPath(); c.arc(x, y, r, 0, TAU); line(2.8, on === undefined || sel ? '#ffd23f' : '#a9a3c0'); const k = sel || on === undefined ? '#ffd23f' : '#ffffff', low = y + r + 19 > H; /* below him if there is room, otherwise above or beside him */ if (a === 2) name(AT[a][2], x + r + 7, y, 13, k, 'left'); else name(AT[a][2], Math.max(x, 46), low || (a > 3 && H < 130) ? y - r - 11 : y + r + 11, 13, k); }
+    for (const a of o.lock || []) { const [x, y] = P_(a); for (const [r, k] of [[8, BLK], [5.4, '#8d86a8']]) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fillStyle = k; c.fill(); } }
+    /* among all six, only the chosen one is big and named: the list beside the map names the others */
+    for (const [a, face, bg] of open) { const [x, y] = P_(a), sel = a === on, r = o.pick && !sel ? 9 + 3 * K : 12 + 6 * K; c.beginPath(); c.arc(x, y, r + 3.5, 0, TAU); c.fillStyle = BLK; c.fill(); c.save(); c.beginPath(); c.arc(x, y, r, 0, TAU); c.clip(); c.fillStyle = bg; c.fillRect(x - r, y - r, r * 2, r * 2); c.drawImage(face, x - r - 1, y - r, r * 2 + 2, r * 2 + 2); if (on !== undefined && !sel) { c.fillStyle = 'rgba(29,22,51,.45)'; c.fillRect(x - r, y - r, r * 2, r * 2); } c.restore(); c.beginPath(); c.arc(x, y, r, 0, TAU); line(2.8, on === undefined || sel ? '#ffd23f' : '#a9a3c0'); const k = sel || on === undefined ? '#ffd23f' : '#ffffff', low = y + r + 19 > H; /* below him if there is room, otherwise above or beside him */ if (o.pick && !sel) { /* nameless */ } else if (a === 2) name(AT[a][2], x + r + 7, y, 13, k, 'left'); else name(AT[a][2], Math.max(x, 46), low || (a > 3 && H < 130) ? y - r - 11 : y + r + 11, 13, k);
+      /* a tick on every act already won */ if (o.done && o.done[a]) { const p = x + r * .72, q = y - r * .72; for (const [R_, k2] of [[7.4, BLK], [5.2, '#5fae76']]) { c.beginPath(); c.arc(p, q, R_, 0, TAU); c.fillStyle = k2; c.fill(); } c.beginPath(); c.moveTo(p - 2.6, q); c.lineTo(p - .6, q + 2.2); c.lineTo(p + 3, q - 2.2); line(2, '#ffffff'); } }
     return v;
   };
 })();
@@ -5153,6 +5212,10 @@ Object.assign(OPT, save.opt);
 if (!save.v3) { save.v3 = 1; OPT.speed = 1; if (save.run) { const fix = n => { if (n && !RULES.ACTS[n.act].maps.concat('chained', 'raid').includes(n.map)) n.map = n.act === 2 ? n.kind === 'hold' ? 'raid' : 'fleet' : RULES.ACTS[n.act].maps[0]; return n; }; fix(save.run.node); (save.run.routes || []).forEach(fix); } }
 /* campaigns from before the road could fork: they went through the first three in order, and go on from where they are */
 if (save.run && !save.run.road) { save.run.road = [...Array(save.run.act + 1).keys()]; save.run.leg = save.run.act; }
+/* Since the acts every run is one campaign, and winning an act opens the next (acts: how many are open, done: the best difficulty each was won
+   on). A save from before: whoever won the whole war has them all, everybody else every act he had marched into, and a run under way goes on as an act */
+if (save.acts === undefined) { const r = save.run, tier = Math.min(3, Math.floor((save.best || 0) / 3)); let n = Object.keys(save.wins || {}).length ? 6 : [1, 2, 4, 6][tier]; if (r) { RULES.oneAct(r); n = Math.max(n, ...r.road.map(a => a + 1), ...(r.fork || []).map(a => a + 1)); } save.acts = Math.min(6, n); save.done = {}; }
+else if (save.run) RULES.oneAct(save.run);
 const store = () => { save.opt = Object.assign({}, OPT); try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
 try { window.claude && window.claude.hot && window.claude.hot.snapshot && window.claude.hot.snapshot(() => ({save})); } catch (e) {}
 
@@ -5166,7 +5229,7 @@ const dup = (cv, c) => { const k = document.createElement('canvas'); k.width = c
 const on = (e, f, snd) => { e.addEventListener('click', ev => { ev.stopPropagation(); AU.init(); if (snd !== 0) (snd || SFX.ui).call(SFX); f(ev); }); return e; };
 const U = RULES.UNITS;
 /* which battle it is, as on the sign in the corner */
-const stageNo = run => run.leg + 1 + '-' + (run.i + 1);
+const stageNo = run => (run.one ? run.act : run.leg) + 1 + '-' + (run.i + 1), ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
 /* the colours and the flag of the other side. Nobody marches against his own colours */
 const WU = {c: ['#d9473f', '#fff3df'], f: {ch: '吳', bg: '#d9473f', fg: '#ffffff'}}, FOES = (lord, act) => act === 0 && lord === 'jiao' ? {c: ['#9a2b30', '#ffd23f'], f: {ch: '漢', bg: '#9a2b30', fg: '#ffd23f'}} : lord === (act === 5 ? 'liubei' : act === 2 ? 'caocao' : '') ? WU : act === 5 ? {c: ['#2f8f5a', '#ffe9b0'], f: {ch: '漢', bg: '#2f8f5a', fg: '#ffffff'}} : {c: THEMES[act].foe, f: null};
 
@@ -5210,7 +5273,7 @@ BADGE = dt => {
     if (a.out || a.nosh) continue; const u = RULES.byId(S, a.id), p = prj(a.x - .47 * (a.bsc0 / SCL), a.y + .06, a.z + .4), g = glyphOf(a.k, a.c, a.side), k = g + a.side; if (!BDG[k]) badge(g, a.side); const s = r * 2 * (u && BT.sel === u.i ? 1.2 : 1); X.drawImage(BDG[k], p[0] - s / 2, p[1] - s / 2, s, s); if (!u) continue;
     const h = prj(a.x, a.y + a.height() + .12, a.z), e = prj(a.x + .5, a.y + .06, a.z + .42);
     if (u.sh > 0) { X.save(); X.translate(e[0], e[1] - 2); X.scale(r / 11, r / 11); X.lineWidth = 5; X.strokeStyle = BLK; X.lineJoin = 'round'; X.stroke(SHP); X.fillStyle = '#7fd8ff'; X.fill(SHP); X.fillStyle = '#ffffff'; X.fillRect(-1.6, -6, 3.2, 12); X.fillRect(-5, -2.6, 10, 3.2); X.restore(); }
-    else if ((a.side === 0 || S.hand) && RULES.skillOf(u) && u.st < 1 && BT.mode !== 'deploy') { if (u.cd > 90) { /* spent for this battle */ } else if (u.cd > 0) { X.beginPath(); X.arc(e[0], e[1], r * .78, 0, TAU); X.fillStyle = BLK; X.fill(); X.beginPath(); X.arc(e[0], e[1], r * .56, 0, TAU); X.fillStyle = '#5a5078'; X.fill(); X.fillStyle = '#fff'; X.font = r * 1.02 + 'px ' + FONT; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(u.cd, e[0], e[1] + 1); } else { const w = r * (.56 + Math.sin(t * 5 + a.ph) * .08); X.save(); X.translate(e[0], e[1]); X.rotate(Math.PI / 4); X.fillStyle = BLK; X.fillRect(-w - 2.6, -w - 2.6, w * 2 + 5.2, w * 2 + 5.2); X.fillStyle = '#ff9f2e'; X.fillRect(-w, -w, w * 2, w * 2); X.fillStyle = '#ffe9b0'; X.fillRect(-w * .5, -w * .5, w, w); X.restore(); } }
+    else if ((a.side === 0 || S.hand || RULES.ownSk(S, u)) && RULES.skillOf(u) && u.st < 1 && BT.mode !== 'deploy') { const me = ours(u); if (u.cd > 90) { /* spent for this battle */ } else if (u.cd > 0) { X.beginPath(); X.arc(e[0], e[1], r * .78, 0, TAU); X.fillStyle = BLK; X.fill(); X.beginPath(); X.arc(e[0], e[1], r * .56, 0, TAU); X.fillStyle = me ? '#5a5078' : '#c0243a'; X.fill(); X.fillStyle = '#fff'; X.font = r * 1.02 + 'px ' + FONT; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(u.cd, e[0], e[1] + 1); } else { const w = r * (.56 + Math.sin(t * 5 + a.ph) * .08); X.save(); X.translate(e[0], e[1]); X.rotate(Math.PI / 4); X.fillStyle = BLK; X.fillRect(-w - 2.6, -w - 2.6, w * 2 + 5.2, w * 2 + 5.2); X.fillStyle = me ? '#ff9f2e' : '#ff4757'; X.fillRect(-w, -w, w * 2, w * 2); X.fillStyle = me ? '#ffe9b0' : '#ffc2c8'; X.fillRect(-w * .5, -w * .5, w, w); X.restore(); } }
     /* how many turns until a shooter takes aim */
     else if (a.side === 1 && RULES.AIM[u.k] && S.maxAim > 0 && u.st < 1 && !a.aiming && !BT.demo && BT.mode !== 'deploy') { X.beginPath(); X.arc(e[0], e[1], r * .78, 0, TAU); X.fillStyle = BLK; X.fill(); X.beginPath(); X.arc(e[0], e[1], r * .56, 0, TAU); X.fillStyle = '#c0243a'; X.fill(); X.fillStyle = '#fff'; X.font = r * 1.02 + 'px ' + FONT; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(Math.max(1, u.aim || 1), e[0], e[1] + 1); }
     /* in how many turns he shows his next move; over Lu Bu, in how many he moves twice */ if (a.side === 1 && BT.plot && BT.plot[u.i] && !BT.demo && BT.mode !== 'deploy' && !(u.st > 0) && !a.aiming) { const y = e[1] - r * 1.75; for (const [q, c] of [[.92, BLK], [.76, '#ffd23f'], [.56, '#c0243a']]) { X.beginPath(); X.arc(e[0], y, r * q, 0, TAU); X.fillStyle = c; X.fill(); } X.fillStyle = '#fff'; X.font = r * .98 + 'px ' + FONT; X.textAlign = 'center'; X.textBaseline = 'middle'; X.fillText(u.idle ? '!' : BT.plot[u.i], e[0], y + 1); }
@@ -5273,7 +5336,7 @@ const UI = {
     BT.turns = S.wheels.length && !S.over && (my || BT.mode === 'deploy') && BT.demo !== true ? RULES.turnings(S) : S.omen ? RULES.turnings(S).filter(t => t.s === 1) : [];
     /* fires that went out quietly, because whoever stood there was shielded */
     if (my) { for (const k in BD.fires) { const f = BD.fires[k]; if (!(S.fire[f.y * S.w + f.x] > 0)) BD.burn(f.x, f.y, 0); } S.fire.forEach((f, i) => { if (f > 0 && !BD.fires[i % S.w + ',' + (i / S.w | 0)]) BD.burn(i % S.w, i / S.w | 0, 1); }); }
-    /* who is in danger once your turn is over: a wheel may still carry him off before that, or into it */ BT.danger = my ? RULES.threats(RULES.turned(S, ME()), ME()) : new Map();
+    /* who is in danger once your turn is over: a wheel may still carry him off before that, or into it */ BT.danger = my ? RULES.menaces(RULES.turned(S, ME()), ME()) : new Map();
     for (const a of UA.values()) { const u = RULES.byId(S, a.id); if (!u) continue; if (a.aiming && !S.marks.some(m => m.by === u.i) && !(S.omen && u.lead && u.s)) { a.aiming = 0; a.pose = null; a.tf = a.home; } const st = u.st > 0; if (!!a.stun !== st) { a.stun = st ? 1 : 0; a.pose = st ? 'dizzy' : null; } if (a.cell && !BT.drag && !a.busy && (a.cell[0] !== u.x || a.cell[1] !== u.y) && my) { a.cell = [u.x, u.y]; a.set(...cellOf(u.x, u.y)); } }
     if (my || BT.mode === 'deploy') { BD.tokens(S); /* the row the flames reach next, and the square every ox is about to walk to */ mark('front', S.over ? [] : S.fronts.filter(F => F.n > 0).flatMap(F => RULES.frontRow(S, F, F.y + F.dy)).map(p => ({x: p.x, y: p.y, k: MK.AIM, c: '#ff8a3c', a: .8}))); BT.ox = S.over || BT.mode === 'deploy' ? [] : RULES.treads(S); }
     if (BT.demo) return; this.balance(); { const L = RULES.lordOf(S, 1); if (L) this.checks(L.chk || 0); } this.tray(); this.card(); const dr = ME() ? S.mor1 || 0 : S.morale; this.ultFill(dr); $('tbN').textContent = BT.run.takebacks; const idle = my && BT.res && !BT.auto; $('bBack').disabled = !(idle && BT.run.takebacks > 0 && (BT.hist.length > 1 || BT.dirty)); $('bPass').disabled = !idle || !!RULES.forced(S, ME()); $('bUlt').disabled = !(idle && this.ult() && dr >= S.mMax); $('bAuto').classList.toggle('on', BT.auto); $('bFast').textContent = 'SPEED ' + OPT.speed + 'x'; $('bFast').classList.toggle('on', OPT.speed > 1); $('mrN').textContent = this.meritAll(); this.fitLine($('stT'), $('stT').textContent); this.fitLine($('goal'), this.goalText()); SB.sync(); TUT.sync();
@@ -5361,7 +5424,7 @@ const peekIdle = () => peek(BT.tg.length === 1 && (BT.mode === 'skill' || BT.mod
 function askWho(A, L) { const S = BT.S, k = RULES.skillOf(RULES.byId(S, A.u)); peek(null); BT.tg = L.map(i => { const q = spotOf(A, i); return {t: 'sk', u: A.u, x: A.x, y: A.y, p: i, hx: q.x, hy: q.y}; }).filter(B => RULES.legal(S, B)); mark('sel', [{x: A.x, y: A.y, k: MK.SEL, c: '#ff9f2e'}]); mark('mv', BT.tg.map(B => ({x: B.hx, y: B.hy, k: MK.SKILL, c: k.cells ? '#ffd23f' : ours(RULES.byId(S, B.p)) ? '#7fd8ff' : '#ff4757', w: Math.hypot(B.hx - A.x, B.hy - A.y) * .01}))); tip(k.ask + (BT.tg.length > 1 ? HOLD.replace(' a target', '') : ' Tap again to do it.')); SFX.skill(); peekIdle(); UI.sync(); }
 function clearSel(keep) { peek(null); BT.fv = null; mark('mv', []); mark('sel', []); mark('risk', []); mark('way', []); BT.tg = []; BT.mode = BT.mode === 'deploy' ? 'deploy' : ''; BT.pickRes = 0; if (!keep) BT.sel = null; }
 /* squares where this unit could be captured straight back */
-function risky(A) { let C = RULES.clone(BT.S); const r = RULES.act(C, A); /* the wheel turns before the enemy moves */ if (!r.free && !C.over) C = RULES.turned(C, ME()); const u = RULES.byId(C, A.u); return u && RULES.threats(C, ME()).has(u.i); }
+function risky(A) { let C = RULES.clone(BT.S); const r = RULES.act(C, A); /* the wheel turns before the enemy moves */ if (!r.free && !C.over) C = RULES.turned(C, ME()); const u = RULES.byId(C, A.u); return u && RULES.menaces(C, ME()).has(u.i); }
 /* over which ice he would slide to get there, and the plank that goes when he leaves it */
 function wayMarks(u, L) { const S = BT.S, M = [], had = new Set(); if (u.c !== 'N') for (const m of L) { const n = Math.max(Math.abs(m[0] - u.x), Math.abs(m[1] - u.y)), dx = Math.sign(m[0] - u.x), dy = Math.sign(m[1] - u.y); for (let i = 1; i < n; i++) { const x = u.x + dx * i, y = u.y + dy * i, k = x + ',' + y + ',' + dx + ',' + dy; if (S.ter[y * S.w + x] !== RULES.T.ICE || had.has(k)) continue; had.add(k); M.push({x, y, k: MK.SKID, c: ours(u) ? '#ffffff' : '#ffb3ba', a: .62, rot: Math.atan2(-dx, -dy), w: i * .02}); } } if (S.ter[u.y * S.w + u.x] === RULES.T.LOOSE) M.push({x: u.x, y: u.y, k: MK.CRACK, c: '#3a1c0a', a: .9}); mark('way', M); }
 function selectUnit(u, quiet) {
@@ -5538,7 +5601,7 @@ async function playerTurn() {
 /* the move in real chess notation, in small print by the square */
 function notate(S, A) { const u = RULES.byId(S, A.u); if (!u || BT.demo) return; const f = 'abcdefghijkl'[A.x] + (S.h - A.y), n = {P: '', N: 'N', B: 'B', R: 'R', Q: 'Q', K: 'K'}[A.pr ? 'P' : u.c]; const [x, z] = cellOf(A.x, A.y); later(.2, () => word(A.cs ? 'O-O' : n + f + (A.pr ? '=' + A.pr : ''), x, .1, z + .5, '#e4dcff', 17, {d: .8, r: 0, sm: 1})); }
 async function enemyTurn() {
-  const S = BT.S; if (!BT.demo) UI.turn(1); MU.heat = .35; /* a premove only goes by what has been shown */ const snaps = []; if (!BT.demo) PRE.view = RULES.clone(S); const L = RULES.foeTurn(S, BT.demo ? null : snaps); for (let i = 0; i < L.length; i++) { await rest(); if (BT.S !== S) return GONE; await play(L[i]); if (snaps[i]) PRE.see(snaps[i]); } if (S.over) return; await play(RULES.roundEnd(S)); if (S.goal.t === 'hold' && !BT.demo && !S.over) { const g = $('goal'); g.classList.remove('pulse'); void g.offsetWidth; g.classList.add('pulse'); }
+  const S = BT.S; if (!BT.demo) UI.turn(1); MU.heat = .35; /* a premove only goes by what has been shown */ const snaps = []; if (!BT.demo) PRE.view = RULES.clone(S); const L = RULES.foeTurn(S, BT.demo ? null : snaps); for (let i = 0; i < L.length; i++) { await rest(); if (BT.S !== S) return GONE; await play(L[i]); if (snaps[i]) PRE.see(snaps[i]); } if (!BT.demo && L.some(ev => ev.some(e => e.e === 'skill'))) tipOnce('foesk', 'Enemies have skills too. A red diamond: ready. A red !: in reach.'); if (S.over) return; await play(RULES.roundEnd(S)); if (S.goal.t === 'hold' && !BT.demo && !S.over) { const g = $('goal'); g.classList.remove('pulse'); void g.offsetWidth; g.classList.add('pulse'); }
 }
 async function lordFalls(by) { const S = BT.S, L = RULES.lordOf(S, 0), v = act_(L.i), a = act_(by.i); S.over = -1; S.why = 'mate'; const k = S.marks.find(m => m.x === L.x && m.y === L.y); if (a && a !== v && !k) await finisher(a, v, v.x, v.z, a.c); else { await rest(); SFX.mate(); big('CHECKMATE', '#ff4757', {h: '將死', d: 1.1}); await wait(.4); if (a && a !== v) await PLAY.strike({by: by.i, k: k ? k.k === 'fboat' ? 'pot' : k.k : 'arrow', cells: [{x: L.x, y: L.y}]}); impact(v, 'king', {p: 2, stop: .15, neg: .12}); launch(v, 0, 1, 'fly', 1.6); await wait(.6); } }
 /* take back: smoke, and everyone is where they were */
@@ -5584,9 +5647,15 @@ async function afterLoss(run, node, S) {
   save.run = null; save.runs++; store(); UI.hud(false); return summary(run, false);
 }
 function summary(run, won) {
-  const b = el('div', 'wide cent'); b.append(el('h2', 'ttl', won ? 'THE REALM IS UNITED' : 'THE CAMPAIGN ENDS'), el('div', 'sub hz', won ? '天下一統' : '英雄遺恨')); const f = el('div', 'grid'); f.style.justifyContent = 'center'; for (const m of run.legion) f.append(UI.mini(m)); b.append(f); const L = el('div', 'lines'); for (const [a, v] of [['Lord', U[run.lord].n], ['Battles won', run.battles + ' of ' + RULES.LEGS * 3], ['Captures', run.kills], ['Merit left', run.merit]]) L.append(el('div', '', '<span>' + a + '</span><b>' + v + '</b>')); const best = run.legion.slice().sort((a, b) => b.kn - a.kn)[0]; if (best && best.kn) L.append(el('div', '', '<span>Hero of the war</span><b>' + U[best.k].n + ' (' + best.kn + ')</b>')); b.append(L); const q = el('div', 'foot'); q.append(on(el('button', 'btn nar sm', 'TITLE'), () => iris('', '', () => home(), .4)), on(el('button', 'btn', 'PLAY AGAIN'), () => lordSelect())); b.append(q); UI.sheet(b, 'full');
+  const a = run.act, last = a === RULES.ACTS.length - 1, A = RULES.ACTS[a];
+  const b = el('div', 'wide cent'); b.append(el('h2', 'ttl', won ? last ? 'THE REALM IS UNITED' : 'ACT ' + ROMAN[a] + ' IS WON' : 'THE CAMPAIGN ENDS'), el('div', 'sub hz', won ? last ? '天下一統' : A.h : '英雄遺恨')); const f = el('div', 'grid'); f.style.justifyContent = 'center'; for (const m of run.legion) f.append(UI.mini(m)); b.append(f); const L = el('div', 'lines'); for (const [k, v] of [['Lord', U[run.lord].n], ['Act', ROMAN[a] + ', ' + A.n.replace(/^(Battle of|The) /, '')], ['Battles won', run.battles + ' of ' + RULES.stagesOf(run)], ['Captures', run.kills], ['Merit left', run.merit]]) L.append(el('div', '', '<span>' + k + '</span><b>' + v + '</b>')); const best = run.legion.slice().sort((a, b) => b.kn - a.kn)[0]; if (best && best.kn) L.append(el('div', '', '<span>Hero of the war</span><b>' + U[best.k].n + ' (' + best.kn + ')</b>')); b.append(L); const q = el('div', 'foot'); const next = won && !last && save.acts > a + 1; q.append(on(el('button', 'btn nar sm', 'TITLE'), () => iris('', '', () => home(), .4)), next ? on(el('button', 'btn', 'ACT ' + ROMAN[a + 1] + '!'), () => startAct(run.lord, a + 1), SFX.horn) : on(el('button', 'btn', 'PLAY AGAIN'), () => lordSelect())); b.append(q); UI.sheet(b, 'full');
 }
-async function ending(run) { save.wins[run.lord] = Math.max(save.wins[run.lord] || 0, (run.diff || 0) + 1); save.run = null; save.runs++; store(); UI.noSheet(); MU.play('title'); big('THE REALM IS YOURS', '#ffd23f', {h: '天下一統', d: 3.4, y: .3}); SFX.win(); SFX.cheer(); for (let i = 0; i < 6; i++) { confetti(24); await wait(.5); } summary(run, true); if (run.lord !== 'jiao' && !save.seen.jiao) { save.seen.jiao = 1; store(); await UI.pop('NEW LORD UNLOCKED', 'Zhang Jiao and his Yellow Turbans will now follow your orders.', [['EXCELLENT', '', 1]]); } }
+async function ending(run) {
+  const a = run.act, last = a === RULES.ACTS.length - 1, D = (run.diff || 0) + 1, opened = !last && save.acts < a + 2; save.wins[run.lord] = Math.max(save.wins[run.lord] || 0, D); save.done[a] = Math.max(save.done[a] || 0, D); if (opened) save.acts = a + 2; save.run = null; save.runs++; store();
+  UI.noSheet(); MU.play('title'); big(last ? 'THE REALM IS YOURS' : 'ACT ' + ROMAN[a] + ' WON', '#ffd23f', {h: last ? '天下一統' : RULES.ACTS[a].h, d: 3.4, y: .3}); SFX.win(); SFX.cheer(); for (let i = 0; i < 6; i++) { confetti(24); await wait(.5); } summary(run, true);
+  if (opened) { const N = RULES.ACTS[a + 1]; await UI.pop('NEW ACT OPEN', 'Act ' + ROMAN[a + 1] + ': ' + N.n + ', ' + N.y + '. ' + GROUND[a + 1], [['ONWARD', '', 1]]); }
+  if (run.lord !== 'jiao' && !save.seen.jiao) { save.seen.jiao = 1; store(); await UI.pop('NEW LORD UNLOCKED', 'Zhang Jiao and his Yellow Turbans will now follow your orders.', [['EXCELLENT', '', 1]]); }
+}
 
 /* ---------- the camp: a small 3D village that grows with every work you build ---------- */
 const CAMP = {
@@ -5653,6 +5722,20 @@ const planText = (k, S) => { const P = RULES.PLOT[k]; return !P || !P.d ? '' : t
 const MAPT = {field: 'Open field.', grove: 'Tall grass hides you from archers.', hills: 'Rocks everywhere.', stream: 'A stream runs through the middle.', gate: 'A wall with gates cuts the field in two.', ruins: 'Broken walls.', moat: 'A moat with narrow bridges.', fleet: 'Fleet against fleet.', crossing: 'A crossing over the river.', raid: 'Your ships against their raiders.', chained: 'A fleet chained together.', ice: 'A frozen river.', fort: 'A wall of ice with two gates.', sky: 'A road of planks above the clouds.', bridges: 'Two cliffs, three bridges.', wheel: 'A stone wheel in the middle.', twin: 'Two stone wheels.'};
 /* what is special about a campaign, for the crossroads */
 const WAYS = {2: 'Ships that sail, ram, burn and sink.', 3: 'Nobody can stop on ice, except knights.', 4: 'Planks that fall when somebody leaves them.', 5: 'A stone wheel turns with everybody on it.'}, WAYBG = {2: '#9dc3ee', 3: '#bfe3fa', 4: '#b9dcf6', 5: '#b79be8'};
+const GROUND = Object.assign({0: 'Open fields, tall grass and streams.', 1: 'Walls, gates and moats, and Lu Bu.'}, WAYS), ACTBG = Object.assign({0: '#ffe08a', 1: '#ffb183'}, WAYBG);
+/* a new run of one act. Every act but the first begins in the camp, with merit to spend on the men that act needs */
+function startAct(k, act) { save.lord = k; const run = RULES.newRun(k, Math.random() * 1e9 | 0, save.diff, act); save.run = run; store(); if (act) return camp(run, 2); return startBattle(run, RULES.routes(run)[0]); }
+/* the six acts on the map of the war: won ones carry a tick, the next one is open, the rest are locked */
+function actSelect(k) {
+  MYC = ARMY[k]; let on_ = Math.min(save.acts - 1, save.actOn === undefined ? save.acts - 1 : save.actOn); const fo = a => FOES(k, a).c;
+  const O = RULES.ACTS.map((A, a) => { const boss = RULES.bossOf({lord: k, legion: []}, a); return {a, A, boss, lock: a >= save.acts, face: SNAP.face(boss, 1, ...fo(a))}; });
+  const b = el('div', 'wide acts'), m = el('div', 'chinamap'), r = el('div', 'route'), f = el('div', 'foot'), go = () => { save.actOn = on_; store(); startAct(k, on_); };
+  const draw = () => { const wide = WIDE.matches && VH > 520; m.replaceChildren(ATLAS([], O.filter(o => !o.lock).map(o => [o.a, o.face, ACTBG[o.a]]).sort((p, q) => (p[0] === on_) - (q[0] === on_)), on_, MYC[0], 344, wide ? 190 : 108, {pick: 1, done: save.done, lock: O.filter(o => o.lock).map(o => o.a)})); };
+  b.append(el('h2', '', 'CHOOSE AN ACT'), el('div', 'sub', 'Every act is a war of its own: four battles, a fresh legion.'), m, r); draw();
+  for (const o of O) { const e = el('button', 'rt actb' + (o.lock ? ' shut' : '') + (o.a === on_ ? ' on' : '')), im = el('span', 'im'), g = el('span', 'g'); im.style.background = o.lock ? '#8d86a8' : ACTBG[o.a]; im.append(dup(o.lock ? PADLOCK() : o.face)); g.innerHTML = '<h3>ACT ' + ROMAN[o.a] + ' ' + o.A.n.replace(/^(Battle of|The) /, '') + (save.done[o.a] ? ' <span class="won">WON</span>' : '') + ' <small>' + o.A.y + '</small></h3><p>' + (o.lock ? 'Win act ' + ROMAN[o.a - 1] + ' to open it.' : GROUND[o.a] + ' Boss: <b>' + U[o.boss].n + '</b>.') + '</p>'; e.append(im, g); e.setAttribute('aria-label', 'Act ' + (o.a + 1) + ': ' + o.A.n + (o.lock ? ', locked' : ''));
+    on(e, () => { if (o.lock) { tip('Win act ' + ROMAN[o.a - 1] + ' to open ' + o.A.n.replace(/^(Battle of|The) /, '') + '.', e); return SFX.deny(); } if (on_ === o.a) return go(); on_ = o.a; for (const x of r.children) x.classList.toggle('on', x === e); draw(); }, SFX.pick); r.append(e); }
+  f.append(on(el('button', 'btn nar sm', 'BACK'), () => lordSelect()), on(el('button', 'btn', 'MARCH!'), go, SFX.horn)); b.append(f); UI.sheet(b); const cur = r.querySelector('.on'); if (cur) cur.scrollIntoView({block: 'nearest'});
+}
 function crossroads(run) {
   return new Promise(done => { let on_; const O = run.fork.map(a => { const k = RULES.bossOf(run, a), c = FOES(run.lord, a).c; return {a, k, A: RULES.ACTS[a], face: SNAP.face(k, 1, ...c)}; });
     /* whoever can only be met on this road comes first, then the most famous */
@@ -5678,11 +5761,11 @@ function march(run) {
    TITLE, LORDS, HEROES, RULES, PAUSE
    ============================================================================ */
 /* again: a new battle follows an old one, so the old board goes behind a closing circle; that one stays under the title */
-async function demo(again) { const run = RULES.newRun(pick(['liubei', 'caocao', 'sunquan']), Math.random() * 1e9 | 0, 1); run.works.drill = 3; /* the famous ones take turns */ for (const k of Object.keys(U).filter(k => U[k].r > 1 && U[k].c !== 'P' && !U[k].foe && !U[k].part && !U[k].lord && !U[k].nav).sort(() => Math.random() - .5).slice(0, 7)) RULES.addUnit(run, k); run.legion = [run.legion[0], ...run.legion.slice(1).sort(() => Math.random() - .5)]; run.act = Math.random() * 6 | 0; /* the later grounds, but not at their full size */ run.leg = Math.min(run.act, run.act > 2 ? 1 : 2); run.i = 1; const n = RULES.routes(run)[0]; n.kind = 'mate'; const S = RULES.battle(run, n), set = () => { layBoard(run, n, S); BT.demo = true; BT.auto = false; BT.nohud = 1; G.speed = 1; }; if (again) await iris('', '', set, .3, 1); else set(); await assemble(1); await battleLoop(); if (S.over) { for (const a of UA.values()) if (a.side === (S.over > 0 ? 0 : 1)) a.to('win', 16); confetti(30); await wait(2.6); } return demo(1); }
+async function demo(again) { const run = RULES.newRun(pick(['liubei', 'caocao', 'sunquan']), Math.random() * 1e9 | 0, 1); run.works.drill = 3; /* the famous ones take turns */ for (const k of Object.keys(U).filter(k => U[k].r > 1 && U[k].c !== 'P' && !U[k].foe && !U[k].part && !U[k].lord && !U[k].nav).sort(() => Math.random() - .5).slice(0, 7)) RULES.addUnit(run, k); run.legion = [run.legion[0], ...run.legion.slice(1).sort(() => Math.random() - .5)]; run.act = Math.random() * 6 | 0; run.leg = RULES.TIER[run.act]; run.i = 1; const n = RULES.routes(run)[0]; n.kind = 'mate'; const S = RULES.battle(run, n), set = () => { layBoard(run, n, S); BT.demo = true; BT.auto = false; BT.nohud = 1; G.speed = 1; }; if (again) await iris('', '', set, .3, 1); else set(); await assemble(1); await battleLoop(); if (S.over) { for (const a of UA.values()) if (a.side === (S.over > 0 ? 0 : 1)) a.to('win', 16); confetti(30); await wait(2.6); } return demo(1); }
 function home() { SB.close(); TUT.close(); cutAll(); BT.auto = false; BT.demo = true; AU.vol(); UI.hud(false); UI.noSheet(); tip(); $('pop').classList.add('hide'); $('title').classList.remove('hide'); $('tPlay').textContent = save.run ? 'CONTINUE' : 'PLAY'; /* a new player's eye should land on the tutorial */ $('tTut').classList.toggle('nudge', !save.seen.tut && !save.run && !save.runs); labels(); MU.play('title'); MU.muffle = 0; demo(); }
 const labels = () => { $('tSnd').textContent = OPT.sound ? 'SOUND ON' : 'SOUND OFF'; $('tMus').textContent = OPT.music ? 'MUSIC ON' : 'MUSIC OFF'; };
 on($('tSnd'), () => { OPT.sound = !OPT.sound; AU.vol(); store(); labels(); }); on($('tMus'), () => { OPT.music = !OPT.music; AU.vol(); store(); labels(); });
-on($('tPlay'), async () => { if (!save.run) return lordSelect(); const v = await UI.pop('YOUR CAMPAIGN', U[save.run.lord].n + ', ' + (save.run.fork ? 'at a crossroads.' : 'stage ' + stageNo(save.run) + '.'), [['CONTINUE', '', 1], ['NEW CAMPAIGN', 'b2', 2], ['BACK', 'sm', 0]]); if (v === 1) resume(); else if (v === 2) lordSelect(); }, SFX.warDrum);
+on($('tPlay'), async () => { if (!save.run) return lordSelect(); const r = save.run, v = await UI.pop('YOUR CAMPAIGN', U[r.lord].n + ', ' + (r.fork ? 'at a crossroads.' : 'act ' + ROMAN[r.act] + ', ' + RULES.ACTS[r.act].n.replace(/^(Battle of|The) /, '') + ', battle ' + (r.i + 1) + ' of ' + RULES.stagesOf(r) + '.'), [['CONTINUE', '', 1], ['NEW CAMPAIGN', 'b2', 2], ['BACK', 'sm', 0]]); if (v === 1) resume(); else if (v === 2) lordSelect(); }, SFX.warDrum);
 on($('tTut'), () => TUT.open(), SFX.horn); on($('tBox'), () => SB.open(), SFX.horn);
 /* full screen, where the browser allows it */
 { const d = document, R = d.documentElement, go = R.requestFullscreen || R.webkitRequestFullscreen; if (go && (d.fullscreenEnabled || d.webkitFullscreenEnabled) && !matchMedia('(display-mode: fullscreen)').matches) { $('tFull').classList.remove('hide'); on($('tFull'), () => { try { const p = d.fullscreenElement || d.webkitFullscreenElement ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : go.call(R, {navigationUI: 'hide'}); if (p && p.catch) p.catch(() => {}); } catch (e) {} }); } }
@@ -5693,7 +5776,7 @@ let PADL = null; const PADLOCK = () => { if (!PADL) { PADL = document.createElem
 function lordSelect() {
   let k = save.lord && U[save.lord] && (save.lord !== 'jiao' || save.seen.jiao) ? save.lord : 'liubei', first = 1; const stage3 = () => { cutAll(); clearBoard(); BT.S = null; BT.demo = true; BT.nohud = 1; SET.clear(); SET.kind = 'lord'; const c = {liubei: ['#a9d47f', '#98c56e', '#7cad55'], caocao: ['#86a3e6', '#7896dd', '#5f7dc8'], sunquan: ['#ffb183', '#f7a272', '#d98352'], jiao: ['#ffe08a', '#f7d476', '#d9b04e']}[k]; THEME = Object.assign({}, THEMES[0], {dust: '#ffffff'}); renderer.setClearColor(c[0]); SET.ground(...c, 9); MYC = ARMY[k]; for (const q of [-1, 1]) SET.flag(ARMYF[k][0], ARMYF[k][1], ARMYF[k][2], q > 0 ? 2.1 : -3.2, -1, -2.6, 1.2, 1.9); SET.add([P(cy(2.5, 2.7, .4, 26), COL.frame || '#8a4f2c', 0, .2, 0), P(tor(2.52, .09, 6, 34).rotateX(HP), COL.gold, 0, .4, 0)], 0, -1, 0); G.pitT = .42; UI.fitter = () => fit([[-2.5, -1, 1.4], [2.5, -1, 1.4], [-2.1, 1.5, -1], [2.1, 1.5, -1], /* room for tall hats */ [0, 2.5, 0]], .42); const a = new Actor(k, 'K', {side: 0, scale: 1.55}); a.hop = 8; a.gy = -.58; a.set(0, 0, 0); ACTORS.add(a); tween(.13, q => a.hop = 8 - 8 * q).then(() => { a.hop = 0; a.sq = -.46; ring(0, 0, 3.4, '#fff', .4, -.5); dust(0, 0, 14, 4, '#fff', -.5); SFX.clack(7); quake(.45); a.to('win', 18); return wait(.7); }).then(async () => { a.pose = null; while (!a.gone) { await wait(rnd(2, 4)); a.to(a.strike(0), 40); await wait(.16); a.to(a.strike(1), 80); SFX.whoosh(.5); slash(0, .7, 0, a.face, 2, '#fff', {roll: .3}); await wait(.5); a.pose = null; } }); START_.slice(0).forEach((u, i) => { const x = [-1.9, 1.9, -1.35, 1.35, 0][i], z = [.5, .5, 1.45, 1.45, 1.9][i]; if (i > 3) return; const b = new Actor(u, null, {side: 0, cloth: MYC[0], trim: MYC[1], scale: .82}); b.hop = 9; b.set(x, z, -x * .25); b.gy = -.58; ACTORS.add(b); later(.14 + i * .05, () => tween(.13, q => b.hop = 9 - 9 * q).then(() => { b.sq = -.4; SFX.clack(2); dust(x, z, 4, 2, '#fff', -.5); })); }); };
   let START_ = []; const draw = () => {
-    START_ = RULES.START[k].slice(1); const D = U[k], s = RULES.SKILLS[D.sk], u = RULES.ULTS[k], b = el('div', 'wide'), g = el('div', 'lords'), low = el('div', 'low'); low.append(g); if (!first) g.style.animation = 'none'; for (const q of ['liubei', 'caocao', 'sunquan', 'jiao']) { const lock = q === 'jiao' && !save.seen.jiao, e = el('button', 'mini r3'); e.append(dup(SNAP.face(q, 0, ...ARMY[q]), 'f')); if (lock) { e.querySelector('canvas').style.filter = 'brightness(0) opacity(.5)'; e.append(dup(PADLOCK(), 'lock')); } if (q === k) e.classList.add('on'); if (save.wins[q]) e.append(el('span', 'stars', '<i></i>'.repeat(save.wins[q]))); e.setAttribute('aria-label', U[q].n); on(e, () => { if (lock) { tip('Win a campaign to unlock Zhang Jiao.', e); return SFX.deny(); } if (q === k) return; k = q; tip(); draw(); }, SFX.pick); g.append(e); } b.append(el('h2', '', D.n.toUpperCase() + ' <span class="hz">' + D.h + '</span>'), el('div', 'sub', D.d)); const kit = (pic, n, d) => { const e = el('div', 'kit'), i = el('span', 'im'); i.append(dup(itemPic(pic))); e.append(i, el('span', '', '<b>' + n + '</b><small>' + d + '</small>')); return e; }; const K1 = kit(D.sk, s.n, s.d + (s.free ? ' Free: does not end your turn.' : '')), K2 = kit('ult', u.n, u.d); b.append(simBox(k, {ult: 1, kits: [K1, K2], cls: 'plain'}), K1, K2); const sg = el('div', 'seg'); RULES.DIFF.forEach((d, i) => sg.append(on(el('button', save.diff === i ? 'on' : '', d.n), () => { save.diff = i; store(); for (const [j, c] of [...sg.children].entries()) c.classList.toggle('on', j === i); }))); const f = el('div', 'foot two'); f.append(sg, on(el('button', 'btn nar sm', 'BACK'), () => iris('', '', () => home(), .5)), on(el('button', 'btn', 'MARCH!'), () => { save.lord = k; const run = RULES.newRun(k, Math.random() * 1e9 | 0, save.diff); save.run = run; store(); startBattle(run, RULES.routes(run)[0]); }, SFX.horn)); b.append(f); UI.sheet(b, '', [low]); if (!first) stage3(); first = 0; UI.free();
+    START_ = RULES.START[k].slice(1); const D = U[k], s = RULES.SKILLS[D.sk], u = RULES.ULTS[k], b = el('div', 'wide'), g = el('div', 'lords'), low = el('div', 'low'); low.append(g); if (!first) g.style.animation = 'none'; for (const q of ['liubei', 'caocao', 'sunquan', 'jiao']) { const lock = q === 'jiao' && !save.seen.jiao, e = el('button', 'mini r3'); e.append(dup(SNAP.face(q, 0, ...ARMY[q]), 'f')); if (lock) { e.querySelector('canvas').style.filter = 'brightness(0) opacity(.5)'; e.append(dup(PADLOCK(), 'lock')); } if (q === k) e.classList.add('on'); if (save.wins[q]) e.append(el('span', 'stars', '<i></i>'.repeat(save.wins[q]))); e.setAttribute('aria-label', U[q].n); on(e, () => { if (lock) { tip('Win act I to unlock Zhang Jiao.', e); return SFX.deny(); } if (q === k) return; k = q; tip(); draw(); }, SFX.pick); g.append(e); } b.append(el('h2', '', D.n.toUpperCase() + ' <span class="hz">' + D.h + '</span>'), el('div', 'sub', D.d)); const kit = (pic, n, d) => { const e = el('div', 'kit'), i = el('span', 'im'); i.append(dup(itemPic(pic))); e.append(i, el('span', '', '<b>' + n + '</b><small>' + d + '</small>')); return e; }; const K1 = kit(D.sk, s.n, s.d + (s.free ? ' Free: does not end your turn.' : '')), K2 = kit('ult', u.n, u.d); b.append(simBox(k, {ult: 1, kits: [K1, K2], cls: 'plain'}), K1, K2); const sg = el('div', 'seg'); RULES.DIFF.forEach((d, i) => sg.append(on(el('button', save.diff === i ? 'on' : '', d.n), () => { save.diff = i; store(); for (const [j, c] of [...sg.children].entries()) c.classList.toggle('on', j === i); }))); const f = el('div', 'foot two'); f.append(sg, on(el('button', 'btn nar sm', 'BACK'), () => iris('', '', () => home(), .5)), on(el('button', 'btn', 'MARCH!'), () => { save.lord = k; store(); if (save.acts > 1) return actSelect(k); startAct(k, 0); }, SFX.horn)); b.append(f); UI.sheet(b, '', [low]); if (!first) stage3(); first = 0; UI.free();
   };
   iris('CHOOSE A LORD', '群雄逐鹿', () => { $('title').classList.add('hide'); draw(); stage3(); UI.free(); Object.assign(CC, CT); MU.play('title'); });
 }
