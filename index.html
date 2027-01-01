@@ -3284,7 +3284,7 @@ let ACTORS = new Set(), onFrame = null, last = 0, frames = 0;
 let SHARP = 2, watchT = 0, watchN = 0; const watch = rdt => { if (document.hidden || rdt >= .05 || rdt <= 0) return; watchT += rdt; if (++watchN < 120) return; if (watchN / watchT < 43 && SHARP > 1) { SHARP = Math.max(1, SHARP - .3); size(); } watchT = watchN = 0; };
 function frame(now) {
   /* the live demo runs in a callback of its own just before the next frame, see demo.js */
-  if (SIM.on) requestAnimationFrame(SIM.tick); requestAnimationFrame(frame); const rdt = Math.min(.05, (now - last) / 1000 || 0); last = now; step(rdt); draw(rdt); frames++; watch(rdt);
+  if (SIM.on) requestAnimationFrame(SIM.tick); requestAnimationFrame(frame); const rdt = Math.min(.05, (now - last) / 1000 || 0); last = now; /* a full page over the title: the fight behind it waits, so nobody hears a battle they cannot see */ if (BT.demo === true && document.querySelector('#sheet .pane.full:not(.out)')) return; step(rdt); draw(rdt); frames++; watch(rdt);
 }
 function step(rdt, lite) {
   G.real += rdt; if (G.slowT > 0 && (G.slowT -= rdt) <= 0) G.slow = 1; let dt = rdt * G.speed * G.slow; if (G.stop > 0) { G.stop -= rdt * G.speed; dt = 0; } G.dt = dt; G.t += dt;
