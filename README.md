@@ -15,6 +15,11 @@ not, it is called off. Checkmate the commander to win, then recruit and build up
 The fights stay small enough to think about: at most 7 columns, 4 to 6 of your fighters on the board and 4 to 7 enemy
 soldiers of 3 or 4 kinds. Working memory holds about four things at once, and a fighter with a skill is more than one
 thing, so later acts are harder because the enemy plays better and is better armed, not because there are more of him.
+The enemy looks several moves ahead, with every skill of both sides in mind, and never leaves a check unanswered.
+
+Every range counts steps along rows and columns: a square on a diagonal is 2 steps away. A common soldier's skill hits
+one enemy. Sweeping many away at once has a price: a lord's ultimate costs the whole war drum, the greatest heroes can
+do it once a battle, and a zealot pays with his life.
 
 1. THE YELLOW TURBANS, 184. Open fields, tall grass and streams.
 2. HULAO GATE, 190. Walls, gates and moats, and Lu Bu.
