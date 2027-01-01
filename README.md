@@ -39,6 +39,8 @@ TUTORIAL teaches all of it on small boards, by playing: a hand shows where to ta
 SANDBOX is a board and the whole box of pieces. Put any fighter, ship or ground anywhere, for both sides. Then play both
 by hand or give one to the computer, and step back and forth. A position can be copied as text and loaded again.
 
+Tap 中文 in the corner of the title screen to play in Traditional Chinese, and ENGLISH to switch back.
+
 On a phone, open the link in the browser and tap the corner arrows for full screen,
 or use the browser menu, "Add to Home screen", to open it like an app.
 Once it has been played online it also opens offline.
